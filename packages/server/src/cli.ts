@@ -8,12 +8,12 @@ import { parseArgs } from 'node:util';
 import { libraryPathFromEnv, singleStoreFromEnv } from './config.ts';
 import { formatReport, importFile, importIntoLibrary } from './import-command.ts';
 
-const USAGE = 'Usage: npm run import -- <export.json> [--db <world.sqlite>]';
+const USAGE = 'Usage: npm run import -- <export.json> [--name <name>] [--db <world.sqlite>]';
 
 function main(): number {
   let args;
   try {
-    args = parseArgs({ allowPositionals: true, options: { db: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+    args = parseArgs({ allowPositionals: true, options: { db: { type: 'string' }, name: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
   } catch (error) {
     console.error(`${(error as Error).message}\n${USAGE}`);
     return 2;
@@ -30,11 +30,15 @@ function main(): number {
   const storePath = args.values.db ?? singleStoreFromEnv();
   try {
     if (storePath !== undefined) {
+      if (args.values.name !== undefined) {
+        console.error('--name is for a world imported into the library; leave out --db and WORLDSIM_DB');
+        return 2;
+      }
       const report = importFile(exportPath, storePath);
       console.log(formatReport(report));
       console.log(`\nStored in ${storePath}`);
     } else {
-      const { id, report } = importIntoLibrary(exportPath, libraryPathFromEnv());
+      const { id, report } = importIntoLibrary(exportPath, libraryPathFromEnv(), args.values.name);
       console.log(formatReport(report));
       console.log(`\nStored in the library (${libraryPathFromEnv()}) as ${id}, from ${basename(exportPath)}`);
     }

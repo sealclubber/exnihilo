@@ -15,7 +15,7 @@ import { loadLomia } from '../../core/test/fixture.ts';
 import { medievalPack } from '../../core/test/pack.ts';
 import { buildApp, buildServer } from '../src/app.ts';
 import { WorldHost } from '../src/host.ts';
-import { importFile } from '../src/import-command.ts';
+import { importFile, importIntoLibrary } from '../src/import-command.ts';
 import { WorldLibrary } from '../src/library.ts';
 import { WORLD_CLOSED } from '../src/session.ts';
 import { WorldStore } from '../src/storage.ts';
@@ -126,6 +126,16 @@ describe('the library', () => {
     expect(library.emptyTrash().sort()).toEqual([ids[1], ids[2]]);
     expect(readdirSync(library.trashFolder)).toEqual([]);
     expect(() => library.purge('world-9')).toThrow(/the trash holds no world "world-9"/);
+  });
+
+  it('names an imported world with an edit, when given a name', () => {
+    const folder = join(root, `import-${folders}`);
+    const { id } = importIntoLibrary(fileURLOfLomia(), folder, 'My Lomia');
+    const store = new WorldStore(new WorldLibrary(folder).pathOf(id));
+    expect(store.loadInfo().name).toBe('My Lomia');
+    expect(store.loadEdits().items.map((item) => item.edit)).toEqual([{ kind: 'world-info', name: 'My Lomia' }]);
+    expect(store.readExtra('origin')).toEqual({ kind: 'imported', file: 'lomia.json' });
+    store.close();
   });
 
   it('takes in the world file of before phase 7B once, as world-1, and only into an empty library', () => {

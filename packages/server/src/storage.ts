@@ -11,9 +11,14 @@ import Database from 'better-sqlite3';
 import {
   type EntityKind,
   type ImportReport,
+  type LoggedEdit,
   type World,
+  type WorldEdit,
   ImportReportSchema,
   WorldSchema,
+  applyEdits,
+  changedEntities,
+  parseEdit,
   idNumber,
 } from '@worldsim/core';
 
@@ -63,6 +68,11 @@ export class WorldStore {
         data   TEXT    NOT NULL,
         PRIMARY KEY (kind, number)
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS edit (
+        number INTEGER PRIMARY KEY,
+        at     TEXT    NOT NULL,
+        data   TEXT    NOT NULL
+      );
     `);
   }
 
@@ -71,7 +81,7 @@ export class WorldStore {
     const setMeta = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
     const addEntity = this.db.prepare('INSERT INTO entity (kind, number, id, data) VALUES (?, ?, ?, ?)');
     this.db.transaction(() => {
-      this.db.exec('DELETE FROM entity; DELETE FROM meta;');
+      this.db.exec('DELETE FROM entity; DELETE FROM meta; DELETE FROM edit;');
       setMeta.run('storage_version', STORAGE_VERSION);
       setMeta.run('info', JSON.stringify(world.info));
       setMeta.run('report', JSON.stringify(report));
@@ -135,6 +145,43 @@ export class WorldStore {
     this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('avatar', JSON.stringify(avatar));
   }
 
+  /**
+   * Stores an edited world: its description, and the entities the edits changed, with the edits added to the log,
+   * all in one transaction. `changed` is what `changedEntities` found.
+   */
+  saveEdits(world: World, changed: ReadonlyArray<{ kind: EntityKind; entity: { id: string } }>, edits: readonly WorldEdit[], at: string): void {
+    this.requireWorld();
+    const update = this.db.prepare('UPDATE entity SET data = ? WHERE kind = ? AND number = ?');
+    const log = this.db.prepare('INSERT INTO edit (at, data) VALUES (?, ?)');
+    this.db.transaction(() => {
+      this.db.prepare("UPDATE meta SET value = ? WHERE key = 'info'").run(JSON.stringify(world.info));
+      for (const { kind, entity } of changed) {
+        if (update.run(JSON.stringify(entity), kind, idNumber(entity.id)).changes !== 1) throw new WorldStoreError(`${entity.id} is not stored, so an edit cannot change it`);
+      }
+      for (const edit of edits) log.run(at, JSON.stringify(edit));
+    })();
+  }
+
+  /**
+   * Applies edits to the stored world, all or nothing, and stores them with the log. `before` is the world as stored,
+   * if already loaded. Answers the edited world.
+   */
+  edit(given: readonly unknown[], at: string, before: World = this.loadWorld()): World {
+    const after = applyEdits(before, given);
+    this.saveEdits(after, changedEntities(before, after), given.map(parseEdit), at);
+    return after;
+  }
+
+  /** The edit log, newest first. */
+  loadEdits({ offset = 0, limit = 100 }: { offset?: number; limit?: number } = {}): { items: LoggedEdit[]; total: number } {
+    const total = this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM edit').get()?.n ?? 0;
+    const items = this.db
+      .prepare<[number, number], { number: number; at: string; data: string }>('SELECT number, at, data FROM edit ORDER BY number DESC LIMIT ? OFFSET ?')
+      .all(limit, offset)
+      .map((row) => ({ number: row.number, at: row.at, edit: JSON.parse(row.data) as WorldEdit }));
+    return { items, total };
+  }
+
   /** The world's own description, without loading the rest of it. */
   loadInfo(): World['info'] {
     this.requireWorld();
@@ -172,7 +219,8 @@ export class WorldStore {
   dump(): string {
     const meta = this.db.prepare('SELECT key, value FROM meta ORDER BY key').all();
     const entities = this.db.prepare('SELECT kind, number, id, data FROM entity ORDER BY kind, number').all();
-    return JSON.stringify({ meta, entities });
+    const edits = this.db.prepare('SELECT number, at, data FROM edit ORDER BY number').all();
+    return JSON.stringify({ meta, entities, edits });
   }
 
   close(): void {

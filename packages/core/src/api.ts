@@ -10,6 +10,7 @@ import type { AvatarSettings, Calendar } from './pack/schema.ts';
 import type { CategoryId } from './pack/schema.ts';
 import type { ImportReport, Point, RouteKind, SizeGroup, WorldInfo } from './schema.ts';
 import type { ResolvedWorldOptions } from './worldgen-options.ts';
+import type { LoggedEdit } from './edit/records.ts';
 
 export interface WorldSummary {
   info: WorldInfo;
@@ -68,6 +69,31 @@ export interface WorldList {
   worlds: WorldListItem[];
   /** The world open for everyone, if any. */
   openId: string | null;
+}
+
+/** A world's edit log, newest first (`/api/worlds/:id/edits`). */
+export interface WorldEditLog {
+  worldId: string;
+  items: LoggedEdit[];
+  total: number;
+}
+
+/** Something that can be renamed, with its name. */
+export interface NamedEntity {
+  id: string;
+  name: string;
+  fullName?: string;
+}
+
+/** A world's details and everything in it that can be renamed, for the edit screen (`/api/worlds/:id/names`). */
+export interface WorldNames {
+  worldId: string;
+  info: { name: string; currentYear: number; eraName: string };
+  settlements: NamedEntity[];
+  states: NamedEntity[];
+  provinces: NamedEntity[];
+  religions: NamedEntity[];
+  rivers: NamedEntity[];
 }
 
 /** A world being made, not yet kept (`/api/drafts/current`). One at a time. */

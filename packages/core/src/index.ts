@@ -58,3 +58,5 @@ export {
   type AvatarTown,
   type Perception,
 } from './avatar/avatar.ts';
+export * from './edit/records.ts';
+export { applyEdit, applyEdits, changedEntities, parseEdit, EditError } from './edit/apply.ts';

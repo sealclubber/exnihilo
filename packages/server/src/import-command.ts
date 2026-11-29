@@ -17,9 +17,19 @@ function readExport(exportPath: string): unknown {
 }
 
 /** Imports an export into the library as a new world. */
-export function importIntoLibrary(exportPath: string, libraryPath: string): { id: string; report: ImportReport } {
+export function importIntoLibrary(exportPath: string, libraryPath: string, name?: string): { id: string; report: ImportReport } {
   const { world, report } = importAfmg(readExport(exportPath));
-  const id = new WorldLibrary(libraryPath).create(world, report, { kind: 'imported', file: basename(exportPath) });
+  const library = new WorldLibrary(libraryPath);
+  const id = library.create(world, report, { kind: 'imported', file: basename(exportPath) });
+  if (name !== undefined) {
+    // A name of our own is an edit of the imported world, as every change to a world is.
+    const store = new WorldStore(library.pathOf(id));
+    try {
+      store.edit([{ kind: 'world-info', name }], new Date().toISOString());
+    } finally {
+      store.close();
+    }
+  }
   return { id, report };
 }
 

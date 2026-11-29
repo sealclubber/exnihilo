@@ -38,6 +38,7 @@ import {
   type World,
   type WorldList,
   AfmgImportError,
+  EditError,
   importAfmg,
   drawOf,
   expectedTravellers,
@@ -444,17 +445,17 @@ export function buildServer(host: WorldHost, pack: SettingPack, options: ServerO
   });
   app.get('/api/session', (_request, reply) => reply.send(host.event()));
   /** A library route: its handler's answer, or the library's refusal with its status. */
-  const library = <P extends Record<string, string>>(method: 'GET' | 'POST' | 'DELETE', path: string, handle: (params: P, body: unknown) => unknown, status = 200) => {
-    app.route<{ Params: P; Body: unknown }>({
+  const library = <P extends Record<string, string>>(method: 'GET' | 'POST' | 'DELETE', path: string, handle: (params: P, body: unknown, query: Query) => unknown, status = 200) => {
+    app.route<{ Params: P; Body: unknown; Querystring: Query }>({
       method,
       url: path,
       handler: async (request, reply) => {
         try {
-          const answer = await handle(request.params as P, request.body);
+          const answer = await handle(request.params as P, request.body, request.query);
           return reply.code(status).type(json).send(typeof answer === 'string' ? answer : JSON.stringify(answer));
         } catch (error) {
           if (error instanceof LibraryError) return send(reply, error.status, error.message);
-          if (error instanceof WorldOptionsError) return send(reply, 400, error.message);
+          if (error instanceof WorldOptionsError || error instanceof EditError) return send(reply, 400, error.message);
           if (error instanceof AfmgImportError) return send(reply, 400, `the file is not an AFMG export the importer can read: ${error.message}`);
           throw error;
         }
@@ -472,7 +473,24 @@ export function buildServer(host: WorldHost, pack: SettingPack, options: ServerO
     host.close();
     return host.event();
   });
-  library<{ id: string }>('POST', '/api/worlds/:id/copy', ({ id }) => host.requireLibrary().describe(host.copy(id)));
+  library<{ id: string }>('POST', '/api/worlds/:id/copy', ({ id }, body) => {
+    const copyId = host.copy(id);
+    // A name for the copy is an edit of it, as every change to a world is.
+    const name = typeof body === 'object' && body !== null ? (body as { name?: unknown }).name : undefined;
+    if (name !== undefined) host.edit(copyId, { kind: 'world-info', name }, new Date().toISOString());
+    return host.requireLibrary().describe(copyId);
+  });
+  // ---- Edits: every change to a kept world -------------------------------------------------
+  library<{ id: string }>('POST', '/api/worlds/:id/edits', ({ id }, body) => {
+    host.edit(id, body, new Date().toISOString());
+    return host.requireLibrary().describe(id);
+  });
+  library<{ id: string }>('GET', '/api/worlds/:id/edits', ({ id }, _body, query) => {
+    const page = pageOf(query);
+    if (typeof page === 'string') throw new LibraryError(page);
+    return host.editLog(id, page);
+  });
+  library<{ id: string }>('GET', '/api/worlds/:id/names', ({ id }) => host.names(id));
   library<{ id: string }>('DELETE', '/api/worlds/:id', ({ id }) => {
     host.trash(id);
     return list(false);
