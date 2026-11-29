@@ -1,9 +1,12 @@
 /**
- * Usage: npm run import -- <export.json> [--db <world.sqlite>]
+ * Usage: npm run import -- <export.json> [--name <name>] [--db <world.sqlite>]
+ *
+ * Without --db (or WORLDSIM_DB), the world goes into the library as a new world.
  */
+import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
-import { storePathFromEnv } from './config.ts';
-import { formatReport, importFile } from './import-command.ts';
+import { libraryPathFromEnv, singleStoreFromEnv } from './config.ts';
+import { formatReport, importFile, importIntoLibrary } from './import-command.ts';
 
 const USAGE = 'Usage: npm run import -- <export.json> [--db <world.sqlite>]';
 
@@ -24,11 +27,17 @@ function main(): number {
     console.error(USAGE);
     return 2;
   }
-  const storePath = args.values.db ?? storePathFromEnv();
+  const storePath = args.values.db ?? singleStoreFromEnv();
   try {
-    const report = importFile(exportPath, storePath);
-    console.log(formatReport(report));
-    console.log(`\nStored in ${storePath}`);
+    if (storePath !== undefined) {
+      const report = importFile(exportPath, storePath);
+      console.log(formatReport(report));
+      console.log(`\nStored in ${storePath}`);
+    } else {
+      const { id, report } = importIntoLibrary(exportPath, libraryPathFromEnv());
+      console.log(formatReport(report));
+      console.log(`\nStored in the library (${libraryPathFromEnv()}) as ${id}, from ${basename(exportPath)}`);
+    }
     return 0;
   } catch (error) {
     console.error(`Import failed: ${(error as Error).message}`);

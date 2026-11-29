@@ -1,16 +1,18 @@
 /**
- * Starts the server. Environment: WORLDSIM_DB (world file), WORLDSIM_PACK
- * (setting pack folder), HOST, PORT.
+ * Starts the server. Environment: WORLDSIM_WORLDS (the library folder), WORLDSIM_DB (one world file to serve
+ * instead of the library), WORLDSIM_PACK (setting pack folder), HOST, PORT.
  */
 import { PackError } from '@worldsim/core';
-import { buildApp } from './app.ts';
-import { AvatarKeeper, fromStore, toStore } from './avatar.ts';
-import { WorldClock } from './clock.ts';
-import { packPathFromEnv, storePathFromEnv } from './config.ts';
+import { buildServer } from './app.ts';
+import { DEFAULT_STORE_PATH, libraryPathFromEnv, packPathFromEnv, singleStoreFromEnv } from './config.ts';
+import { WorldHost } from './host.ts';
+import { WorldLibrary } from './library.ts';
 import { loadPack } from './pack-loader.ts';
+import { WorldSession } from './session.ts';
 import { WorldStore, WorldStoreError } from './storage.ts';
 
-const storePath = storePathFromEnv();
+const singlePath = singleStoreFromEnv();
+const libraryPath = libraryPathFromEnv();
 const packPath = packPathFromEnv();
 const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 3001);
@@ -18,37 +20,44 @@ const port = Number(process.env.PORT || 3001);
 try {
   // The pack is read once, here. Restart the server to pick up edits to it.
   const pack = loadPack(packPath);
-  // The store stays open: the clock is written to it whenever it is paused, re-anchored or set.
-  const store = new WorldStore(storePath);
-  const world = store.loadWorld();
-  const report = store.loadReport();
-  const clock = new WorldClock({
-    now: () => Date.now(),
-    rates: pack.time.rates,
-    defaultRate: pack.time.defaultRate,
-    stored: store.loadClock(),
-    save: (state) => store.saveClock(state),
-  });
+  let worlds: WorldHost;
+  if (singlePath !== undefined) {
+    // One file, always open: the clock and the avatar are written to it whenever they change.
+    worlds = WorldHost.single(WorldSession.open(new WorldStore(singlePath), null, pack), pack);
+    console.log(`Serving one world file, ${singlePath}; the library is not used`);
+  } else {
+    const library = new WorldLibrary(libraryPath);
+    if (library.adopt(DEFAULT_STORE_PATH)) console.log(`Moved ${DEFAULT_STORE_PATH} into the library as world-1`);
+    worlds = WorldHost.ofLibrary(library, pack);
+    const last = library.lastOpened() ?? library.list()[0]?.id;
+    if (last !== undefined) {
+      try {
+        worlds.open(last);
+      } catch (error) {
+        console.error(`Could not open ${last}: ${(error as Error).message}`);
+      }
+    }
+    console.log(`Library of ${library.list().length} worlds in ${libraryPath}`);
+  }
 
-  // The avatar is written to the store whenever it changes, and restored here.
-  const avatar = new AvatarKeeper({ stored: fromStore(store.loadAvatar(), pack), save: (state) => store.saveAvatar(toStore(state, pack)) });
-
-  const app = buildApp(world, report, pack, { clock, avatar });
+  const app = buildServer(worlds, pack);
   await app.listen({ host, port });
-  console.log(`Serving ${world.info.name} (${world.settlements.length} settlements) from ${storePath}`);
+  const open = worlds.current();
+  console.log(open ? `Serving ${open.name} (${open.world.settlements.length} settlements)` : 'No world is open');
   console.log(`Setting pack ${pack.pack.name} ${pack.pack.version} from ${packPath}`);
-  console.log(`The clock is paused at game time ${Math.floor(clock.read().gameTime)}, rate ${clock.read().rate}`);
-  const present = avatar.read();
-  console.log(present ? `The avatar is in ${present.settlementId}` : 'There is no avatar yet');
-  console.log(`API at http://${host}:${port}/api/world`);
+  if (open) {
+    console.log(`The clock is paused at game time ${Math.floor(open.clock.read().gameTime)}, rate ${open.clock.read().rate}`);
+    const present = open.avatar.read();
+    console.log(present ? `The avatar is in ${present.settlementId}` : 'There is no avatar yet');
+  }
+  console.log(`API at http://${host}:${port}/api/worlds`);
 
   let stopping = false;
   const shutDown = () => {
     if (stopping) return;
     stopping = true;
-    clock.stop();
     void app.close().finally(() => {
-      store.close();
+      worlds.shutDown();
       process.exit(0);
     });
   };
@@ -57,7 +66,7 @@ try {
 } catch (error) {
   console.error(`Cannot start: ${(error as Error).message}`);
   if (error instanceof WorldStoreError) {
-    console.error('Import the world: npm run import -- fixtures/afmg/lomia.json');
+    console.error('Import the world again: npm run import -- fixtures/afmg/lomia.json');
   } else if (error instanceof PackError) {
     console.error(`Fix the setting pack in ${packPath} and start again.`);
   }

@@ -9,6 +9,7 @@ import type { Outsider, Party, Traveller, Vagrant } from './outsiders/records.ts
 import type { AvatarSettings, Calendar } from './pack/schema.ts';
 import type { CategoryId } from './pack/schema.ts';
 import type { ImportReport, Point, RouteKind, SizeGroup, WorldInfo } from './schema.ts';
+import type { ResolvedWorldOptions } from './worldgen-options.ts';
 
 export interface WorldSummary {
   info: WorldInfo;
@@ -38,6 +39,46 @@ export interface MapGeometry {
 
 export interface ApiError {
   error: string;
+}
+
+// ---- The library of worlds (phase 7B) ----------------------------------------------------------
+
+/** How a world came to be: made from options, every one of them as used, or imported from a file. */
+export type WorldOrigin = { kind: 'generated'; options: ResolvedWorldOptions } | { kind: 'imported'; file: string };
+
+/** One world in the library or the trash, read without loading the world. */
+export interface WorldListItem {
+  id: string;
+  name: string;
+  /** Absent for a file written before phase 7B. */
+  origin?: WorldOrigin;
+  settlements: number;
+  cells: number;
+  width: number;
+  height: number;
+  /** ISO times, kept by the server. */
+  created?: string;
+  opened?: string;
+  trashed?: string;
+  /** The file's size on disk. */
+  bytes: number;
+}
+
+export interface WorldList {
+  worlds: WorldListItem[];
+  /** The world open for everyone, if any. */
+  openId: string | null;
+}
+
+/**
+ * What `/api/session/stream` says, on connecting and whenever it changes: which world is open, and whether it was
+ * just edited. `library: false` is a server serving one file (`WORLDSIM_DB`), whose library cannot be used.
+ */
+export interface SessionEvent {
+  worldId: string | null;
+  name: string | null;
+  library: boolean;
+  edited?: boolean;
 }
 
 /** Display names for everything a city's records refer to by ID. */

@@ -1,19 +1,36 @@
 /**
- * The world command: makes a new world with AFMG's generator from a seed, a heightmap template and a number of
- * points (`@worldsim/worldgen`), runs the pure importer from core on it, and stores the result, as the import
- * command does for a file.
+ * The world command: makes a new world from our world options (`@worldsim/worldgen`), and stores it in the library,
+ * or in one world file, as the import command does for an export.
  */
-import { type ImportReport, importAfmg } from '@worldsim/core';
-import { type NewWorld, generateExport, newWorldOptions } from '@worldsim/worldgen';
+import type { ImportReport, ResolvedWorldOptions } from '@worldsim/core';
+import { makeWorld } from '@worldsim/worldgen';
+import { WorldLibrary } from './library.ts';
 import { WorldStore } from './storage.ts';
 
-export async function createWorldFile(choice: NewWorld, storePath: string): Promise<ImportReport> {
-  const { world, report } = importAfmg(await generateExport(...newWorldOptions(choice)));
-  const store = new WorldStore(storePath);
+export interface MadeWorldFile {
+  report: ImportReport;
+  options: ResolvedWorldOptions;
+  /** The library's ID for it, when it went into the library. */
+  id?: string;
+}
+
+/**
+ * Makes a world and stores it: in `target.file` (or `target`, a path), replacing what it held, or as a new world of
+ * `target.library`.
+ */
+export async function createWorldFile(options: unknown, target: string | { file: string } | { library: string }): Promise<MadeWorldFile> {
+  if (typeof target === 'string') target = { file: target };
+  const made = await makeWorld(options);
+  if ('library' in target) {
+    const id = new WorldLibrary(target.library).create(made.world, made.report, { kind: 'generated', options: made.options });
+    return { report: made.report, options: made.options, id };
+  }
+  const store = new WorldStore(target.file);
   try {
-    store.save(world, report);
+    store.save(made.world, made.report);
+    store.writeExtra('origin', { kind: 'generated', options: made.options });
   } finally {
     store.close();
   }
-  return report;
+  return { report: made.report, options: made.options };
 }

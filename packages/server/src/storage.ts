@@ -25,6 +25,9 @@ export class WorldStoreError extends Error {
   }
 }
 
+/** Keys the library keeps beside a world in its file (phase 7B). All are optional: older files have none. */
+export type ExtraKey = 'origin' | 'created' | 'opened' | 'trashed';
+
 /** Bump when the stored layout or the world format changes shape. */
 const STORAGE_VERSION = '3';
 
@@ -130,6 +133,39 @@ export class WorldStore {
   saveAvatar(avatar: unknown): void {
     this.requireWorld();
     this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('avatar', JSON.stringify(avatar));
+  }
+
+  /** The world's own description, without loading the rest of it. */
+  loadInfo(): World['info'] {
+    this.requireWorld();
+    return JSON.parse(this.meta('info') as string);
+  }
+
+  /** How many entities of a kind are stored, without loading them. */
+  count(kind: EntityKind): number {
+    return this.db.prepare<[string], { n: number }>('SELECT COUNT(*) AS n FROM entity WHERE kind = ?').get(kind)?.n ?? 0;
+  }
+
+  /** A value kept beside the world under its own key (the library's `origin`, `created`, `opened`, `trashed`), unchecked. */
+  readExtra(key: ExtraKey): unknown {
+    const text = this.meta(key);
+    return text === undefined ? undefined : JSON.parse(text);
+  }
+
+  /** Keeps a value beside the world. Importing a world again clears it, as it clears the clock. */
+  writeExtra(key: ExtraKey, value: unknown): void {
+    this.requireWorld();
+    this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+  }
+
+  removeExtra(...keys: ExtraKey[]): void {
+    const remove = this.db.prepare('DELETE FROM meta WHERE key = ?');
+    for (const key of keys) remove.run(key);
+  }
+
+  /** Writes a consistent copy of the whole file to `path`, which must not exist yet. */
+  copyTo(path: string): void {
+    this.db.prepare('VACUUM INTO ?').run(path);
   }
 
   /** Every stored row as text, in a fixed order. Two stores with equal dumps hold identical data. */
