@@ -96,6 +96,8 @@ export interface TownMap {
   mark(personId: string | undefined): void;
   /** What the last frame drew, for tests and for measuring: nothing here changes the map. */
   drawn(): Drawn;
+  /** Stops listening to the window and to the map's size, and ends the drawing loop. */
+  destroy(): void;
 }
 
 /** A person as the map drew them. */
@@ -727,11 +729,12 @@ export function createTownMap(root: HTMLElement, handlers: TownMapHandlers): Tow
     menu.style.left = `${Math.min(x + 8, size.width - 170)}px`;
     menu.style.top = `${Math.min(y + 8, size.height - 34 * choices.length - 8)}px`;
   };
-  window.addEventListener('keydown', (event) => {
+  const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
     hideMenu();
     if (spawning) setSpawning(false);
-  });
+  };
+  window.addEventListener('keydown', onKey);
 
   let drag: { pointerId: number; lastX: number; lastY: number; travelled: number } | undefined;
   canvas.addEventListener('pointerdown', (event) => {
@@ -812,9 +815,16 @@ export function createTownMap(root: HTMLElement, handlers: TownMapHandlers): Tow
     },
     { passive: false },
   );
-  new ResizeObserver(resize).observe(root);
+  const resizes = new ResizeObserver(resize);
+  resizes.observe(root);
 
   return {
+    destroy() {
+      window.removeEventListener('keydown', onKey);
+      resizes.disconnect();
+      // The drawing loop ends at its next frame without a layout.
+      layout = undefined;
+    },
     show(next, districts, options = {}) {
       layout = next;
       living = options.living !== false;
