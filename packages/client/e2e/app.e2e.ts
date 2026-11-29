@@ -3,6 +3,8 @@
  *
  * Step 4: the world screen is the world view of before, mounted by React. Mounting and unmounting it leaves no
  * stream, timer, window listener or size observer behind.
+ * Step 6: the library, the trash and the edit screen.
+ * Step 7: a new world, from the form to its towns.
  *
  * Run with `npm run test:viewer`. It needs a browser: `npx playwright install chromium`.
  */
@@ -20,6 +22,7 @@ import { medievalPack } from '../../core/test/pack.ts';
 import { buildServer } from '../../server/src/app.ts';
 import { WorldHost } from '../../server/src/host.ts';
 import { WorldLibrary } from '../../server/src/library.ts';
+import { WorldStore } from '../../server/src/storage.ts';
 
 let folder: string;
 let library: WorldLibrary;
@@ -263,6 +266,56 @@ describe('editing a world', () => {
     await worldShown();
     await fetch(`${api}/api/worlds/world-2/edits`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'world-info', name: 'Lomia, Edited Elsewhere' }) });
     await page.waitForFunction(() => document.querySelector('#world-name')?.textContent === 'Lomia, Edited Elsewhere', null, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('a new world', () => {
+  it('refuses an option by name, before anything is made', async () => {
+    await page.goto(at('#/new'));
+    await page.getByRole('textbox', { name: 'States' }).fill('many');
+    await page.getByRole('button', { name: 'Generate' }).click();
+    await page.locator('form.world-options .error', { hasText: /^world options: states: / }).waitFor();
+    await page.getByRole('button', { name: 'States: back to random' }).click();
+    expect(await page.getByRole('textbox', { name: 'States' }).inputValue()).toBe('');
+    // The browser reports the refusal it was meant to get.
+    expect(errors).toEqual(['Failed to load resource: the server responded with a status of 400 (Bad Request)']);
+    errors.length = 0;
+  });
+
+  it('is generated from the form, previewed, pinned, kept under a name, opened, and its towns entered', async () => {
+    await page.goto(at('#/new'));
+    await page.getByRole('textbox', { name: 'Seed' }).fill('2024');
+    await page.getByRole('combobox', { name: 'Heightmap' }).selectOption('atoll');
+    await page.getByRole('combobox', { name: 'Size' }).selectOption('5000');
+    await page.getByRole('button', { name: 'Generate' }).click();
+    await page.locator('.map-preview canvas').waitFor({ timeout: 60_000 });
+    expect(await page.locator('.draft-counts').textContent()).toMatch(/^Made in \d+\.\d s: [\d,]+ cells, [\d,]+ rivers, [\d,]+ settlements, [\d,]+ states/);
+    expect(await page.locator('table.resolved tr', { hasText: 'Seed' }).locator('td').first().textContent()).toBe('2024');
+    expect(await page.locator('table.resolved tr', { hasText: 'Heightmap' }).locator('td').first().textContent()).toBe('Atoll');
+    // A rolled value pinned goes into the form.
+    const rainfall = (await page.locator('table.resolved tr', { hasText: 'Rainfall' }).locator('td').first().textContent())!.replace('%', '');
+    await page.getByRole('button', { name: 'Pin Rainfall' }).click();
+    expect(await page.getByRole('textbox', { name: 'Rainfall (%)' }).inputValue()).toBe(rainfall);
+    // Leaving and coming back finds the draft still there.
+    await page.goto(at('#/'));
+    await page.goto(at('#/new'));
+    await page.locator('.map-preview canvas').waitFor({ timeout: 30_000 });
+    await page.getByRole('textbox', { name: 'Name to keep it under' }).fill('Coral Sea');
+    await page.getByRole('button', { name: 'Keep' }).click();
+    await worldShown();
+    expect(await page.locator('#world-name').textContent()).toBe('Coral Sea');
+    expect(await page.evaluate(() => location.hash)).toBe('#/world');
+    // Its largest town whose city can be made, with its people walking.
+    const kept = library.list().find((item) => item.name === 'Coral Sea')!;
+    expect(kept.origin).toMatchObject({ kind: 'generated', options: { seed: '2024', template: 'atoll', points: 5_000, name: 'Coral Sea' } });
+    const store = new WorldStore(library.pathOf(kept.id));
+    const made = store.loadWorld();
+    store.close();
+    const listed = new Set(Object.keys(medievalPack().specialties.tags));
+    const largest = [...made.settlements].sort((a, b) => b.population - a.population).find((brief) => brief.specialtyTags.every((tag) => listed.has(tag)))!;
+    await page.evaluate((id) => (location.hash = `#/world/${id}/city`), largest.id);
+    await page.waitForFunction(() => /walking/.test(document.querySelector('#inspector .street-count')?.textContent ?? ''), null, { timeout: 90_000 });
     expect(errors).toEqual([]);
   });
 });

@@ -129,9 +129,9 @@ export class Drafts {
     };
   }
 
-  current(): DraftStatus {
-    if (!this.draft) throw new LibraryError('there is no draft; start one with POST /api/drafts', 404);
-    return this.status(this.draft);
+  /** The draft there is, or null: having none is no error. */
+  current(): DraftStatus | null {
+    return this.draft ? this.status(this.draft) : null;
   }
 
   private ready(id: string): Draft & { made: NonNullable<Draft['made']> } {

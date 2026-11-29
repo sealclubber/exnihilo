@@ -212,7 +212,7 @@ export const emptyTrash = () => send<WorldList>('DELETE', '/api/trash');
 
 export const fetchWorldOptionsForm = () => get<WorldOptionsForm>('/api/worldgen/options');
 export const startDraft = (options: WorldOptions) => send<DraftStatus>('POST', '/api/drafts', options);
-export const fetchDraft = () => get<DraftStatus>('/api/drafts/current');
+export const fetchDraft = () => get<DraftStatus | null>('/api/drafts/current');
 export const fetchDraftMap = (id: string) => get<MapGeometry>(`/api/drafts/${encodeURIComponent(id)}/map`);
 export const fetchDraftSummary = (id: string) => get<DraftSummary>(`/api/drafts/${encodeURIComponent(id)}/summary`);
 export const keepDraft = (id: string, body: { name?: string; open?: boolean }) => send<{ worldId: string }>('POST', `/api/drafts/${encodeURIComponent(id)}/keep`, body);
@@ -222,3 +222,4 @@ export const editWorld = (id: string, edits: WorldEdit | WorldEdit[]) => send<Wo
 export const fetchEditLog = (id: string, offset = 0, limit = 100) => get<WorldEditLog>(`${world(id)}/edits?offset=${offset}&limit=${limit}`);
 export const fetchWorldNames = (id: string) => get<WorldNames>(`${world(id)}/names`);
 export const fetchWorldItem = (id: string) => get<WorldListItem>(world(id));
+export const fetchSeed = () => get<{ seed: string }>('/api/worldgen/seed');

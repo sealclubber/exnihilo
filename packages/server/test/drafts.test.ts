@@ -96,7 +96,7 @@ describe('a draft', () => {
     expect(list.worlds.find((item) => item.id === kept.body.worldId)).toMatchObject({ name: 'Coral', origin: { kind: 'generated', options: { ...summary.options, name: 'Coral' } } });
     expect((await call<WorldSummary>('GET', '/api/world')).body.info.name).toBe('Coral');
     expect((await call<SessionEvent>('GET', '/api/session')).body).toMatchObject({ worldId: kept.body.worldId, name: 'Coral' });
-    expect((await call<{ error: string }>('GET', '/api/drafts/current')).status).toBe(404);
+    expect((await call<DraftStatus | null>('GET', '/api/drafts/current')).body).toBeNull();
   });
 
   it('is kept without opening when asked', async () => {
@@ -116,7 +116,7 @@ describe('a draft', () => {
     expect((await call<{ error: string }>('GET', `/api/drafts/${first.draftId}/summary`)).status).toBe(404);
     expect(await workersEnded()).toBe(0);
     expect((await call('DELETE', `/api/drafts/${second.draftId}`)).status).toBe(200);
-    expect((await call('GET', '/api/drafts/current')).status).toBe(404);
+    expect((await call<DraftStatus | null>('GET', '/api/drafts/current')).body).toBeNull();
   });
 
   it('refuses bad options by name before any worker starts', async () => {

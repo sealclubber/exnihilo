@@ -3,7 +3,7 @@
  * things a browser can change are the clock and the avatar.
  */
 import websocket from '@fastify/websocket';
-import { WorldOptionsError } from '@worldsim/worldgen';
+import { WorldOptionsError, makeSeed } from '@worldsim/worldgen';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   type ApiError,
@@ -502,6 +502,8 @@ export function buildServer(host: WorldHost, pack: SettingPack, options: ServerO
   });
   // ---- Drafts: worlds being made, one at a time ---------------------------------------------
   library('GET', '/api/worldgen/options', () => drafts.options());
+  // A fresh seed for the form's dice, made as a new world's seed is made when none is given.
+  library('GET', '/api/worldgen/seed', () => ({ seed: makeSeed() }));
   library('POST', '/api/drafts', (_params, body) => drafts.start(body ?? {}), 202);
   library('GET', '/api/drafts/current', () => drafts.current());
   library<{ id: string }>('GET', '/api/drafts/:id/map', ({ id }) => drafts.map(id));

@@ -1355,3 +1355,119 @@ ol.history .when {
   color: var(--muted);
   margin-right: 6px;
 }
+
+.new-world-columns {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+form.world-options {
+  flex: 0 0 380px;
+}
+
+form.world-options fieldset {
+  margin: 0 0 14px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+form.world-options legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+form.world-options .field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+form.world-options .field .label {
+  color: var(--muted);
+}
+
+form.world-options .field .control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+form.world-options input,
+form.world-options select {
+  width: 200px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+}
+
+form.world-options .to-random {
+  border: none;
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+form.world-options .dice {
+  padding: 2px 6px;
+}
+
+form.world-options .form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.draft {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-preview {
+  height: 420px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--water);
+}
+
+.map-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.draft .keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.draft .keep label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+table.resolved caption {
+  text-align: left;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+
+table.resolved th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 2px 12px 2px 0;
+}
+
+table.resolved td {
+  padding: 2px 8px 2px 0;
+}
+
+.draft .making {
+  font-size: 16px;
+}
