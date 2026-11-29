@@ -2,6 +2,7 @@
  * The HTTP API. The server owns the world and the browser views it; the only
  * things a browser can change are the clock and the avatar.
  */
+import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import { WorldOptionsError, makeSeed } from '@worldsim/worldgen';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -120,6 +121,8 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
 
 export interface ServerOptions {
   drafts?: DraftsOptions;
+  /** The built client (`packages/client/dist`), served at `/` beside the API, for `npm start`. */
+  client?: string;
 }
 
 /** Routes that serve the open world, and answer 409 when none is open. */
@@ -132,6 +135,7 @@ const NO_WORLD = 'no world is open; open one from /api/worlds';
  */
 export function buildServer(host: WorldHost, pack: SettingPack, options: ServerOptions = {}): FastifyInstance {
   const app = Fastify({ bodyLimit: MAX_UPLOAD });
+  if (options.client !== undefined) void app.register(fastifyStatic, { root: options.client, prefix: '/' });
   const drafts = new Drafts(host, options.drafts);
   app.addHook('onClose', async () => drafts.shutDown());
   // For tests: how many draft workers are running.

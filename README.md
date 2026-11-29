@@ -17,6 +17,10 @@ holds the first four phases:
    moment, shown on the town map under a clock that can be sped up, slowed,
    paused and set.
 
+Since phase 7B ([sim-7b.md](sim-7b.md)) it is an app: worlds are made from a
+seed and options, kept in a library, opened, copied, edited and deleted from
+the browser. See **Start the app** below.
+
 The briefs for this work are [worldsim-phase1-gameplan.md](worldsim-phase1-gameplan.md),
 [worldsim-phase2-gameplan.md](worldsim-phase2-gameplan.md),
 [worldsim-phase2_5-gameplan.md](worldsim-phase2_5-gameplan.md) (a patch that makes
@@ -32,8 +36,8 @@ town people who do not live there.
 | Path | Holds |
 | --- | --- |
 | `packages/core` | The world format, the AFMG importer, the setting pack format, the city generator, the layout format, generator and path function, daily life (calendar, day plans, whereabouts), outsiders (a town's draw, travellers and vagrants), and the avatar (its state and the pure functions on it). Pure code: no disk, network, clock or unseeded randomness. |
-| `packages/server` | SQLite storage, the pack loader, the import, generate and day commands, the world clock, the avatar's state, and the HTTP API. |
-| `packages/client` | The browser viewer, city inspector and living town map. Uses `core` for types only. |
+| `packages/server` | The library of worlds (one SQLite file each, and a trash), the open world, drafts made in a worker thread, edits, the pack loader, the import, world, generate and day commands, the world clock, the avatar's state, and the HTTP API. |
+| `packages/client` | The app (phase 7B, React): the library, the trash, a new world, editing a world, and the world view (world map, city inspector and living town map). Uses `core` for types only. |
 | `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` (`VENDORED.md` names the commit), a headless wrapper (`src/entry.ts`) and the build that bundles them into `dist/afmg.mjs` (built, not committed). Makes a world from a seed and options (phase 7A, [sim-7a.md](sim-7a.md)). |
 | `packs/medieval` | The first setting pack: every occupation, building and number the generator uses. |
 | `fixtures/afmg` | The Lomia export, used by the tests. |
@@ -50,16 +54,80 @@ Node, so there is no build step for the server.
 npm install
 ```
 
+## Start the app
+
+```sh
+npm start
+```
+
+Builds the client and starts the server, which serves the app and the API on
+port 3001: open `http://<that machine>:3001/`. The app opens on the
+**library**, the worlds you have kept, with the world open last opened again.
+From there:
+
+- **New world** makes a world from a seed and options and shows it before it
+  is kept (see below).
+- **Open** opens a world for everyone viewing this server. **Edit** changes
+  its details and names. **Copy** saves a copy. **Delete** moves it to the
+  **trash**, with an Undo.
+- **Import AFMG export…** takes a `.json` file exported from Azgaar's Fantasy
+  Map Generator.
+- The bar along the top leads back to the library, to a new world, to the
+  open world, its editing, Save a copy and Close world.
+
+Worlds are files in `data/worlds/` (or `WORLDSIM_WORLDS`), one SQLite file
+each, named by the world's ID (`world-3.sqlite`). There is no Save button: a
+kept world is a file from the moment it is kept, and its clock and avatar
+write themselves into it as they change. Deleting moves a file to
+`data/worlds/trash/`; it is gone only when deleted from the trash, or when the
+trash is emptied, each after a confirmation. Nothing empties the trash on its
+own. A `data/world.sqlite` from before phase 7B is moved into an empty library
+as `world-1` the first time the server starts.
+
+One world is open at a time, for everyone viewing the server: opening another
+switches every viewer, and those who did not ask are told. Anyone who can
+reach the server can open, edit and delete worlds, as anyone can move the
+clock; there are no users or passwords.
+
+**A new world.** Every field of the form is random until it is set, and can
+be put back to random: the name, the seed (**Roll** asks for a new one), the
+heightmap (AFMG's 14 procedural templates), the size (5,000 to 100,000
+points, each with what it costs), the map's width and height, the climate,
+and how many states, cultures and towns AFMG makes; those last are AFMG's
+placeholders until the world's history is generated. **Generate** makes a
+draft in a worker thread of its own, so the server goes on answering, and
+shows its map, its counts and every option as it was used. Any rolled value
+can be pinned into the form. **Keep** writes it into the library under the
+name given and opens it; **Regenerate** makes another with the same pins and
+a new seed; **Discard** drops it. One draft is held at a time, on the server:
+leaving the screen loses nothing.
+
+**Editing a world.** Every change to a kept world is an edit, applied by one
+pure function in core, stored in the world's file with the rest of the world,
+and kept in its edit log. Today there are two kinds: the world's name, year
+and era, and renaming a settlement, state, province, religion or river.
+Renaming changes every copy of the name, such as the state named in each of
+its towns' briefs and the town named where routes say they lead. A renamed
+settlement keeps its people. Cultures are not renamed: a culture's name is
+how the setting pack finds its species (`cultures.yaml`), so renaming one
+would change who lives in its towns. Editing the open world shows the change
+at once to everyone viewing it. Terrain edits will be further kinds of edit on
+the same path.
+
+For working on the client, `npm run server` and `npm run client` (below) run
+the two apart, with the client reloading on every edit.
+
 ## Import Lomia
 
 ```sh
-npm run import -- fixtures/afmg/lomia.json
+npm run import -- fixtures/afmg/lomia.json [--name "My Lomia"]
 ```
 
-This writes the world to `data/world.sqlite` and prints the import report:
-what was imported, any warnings, and the parts of the export that were not
-read. Importing again replaces the stored world. To store it elsewhere, add
-`--db path/to/world.sqlite` or set `WORLDSIM_DB`.
+This stores the world in the library as a new world and prints the import
+report: what was imported, any warnings, and the parts of the export that
+were not read. `--name` names it, as an edit. To write one world file
+instead, replacing what it held, add `--db path/to/world.sqlite` or set
+`WORLDSIM_DB`.
 
 A world imported before phase 6C must be imported again: briefs now say where
 each of their routes leads, and travellers are told apart by where they came
@@ -68,13 +136,15 @@ from. The server says so if it finds an old file.
 ## Make a world from a seed
 
 ```sh
-npm run world -- --seed 1127 --template continents --points 20000
+npm run world -- --seed 1127 --template continents --points 20000 [--name Castilia]
 ```
 
 Makes a new world with Azgaar's Fantasy Map Generator, run inside this
 project (`packages/worldgen`, phase 7A), and stores it as `npm run import`
-stores an export: in `data/world.sqlite`, or `--db`, or `WORLDSIM_DB`,
-replacing the world held there. The seed is any text; the template is one of
+stores an export: in the library as a new world, or in `--db` or
+`WORLDSIM_DB`, replacing the world held there. Anything left out is rolled
+from the seed, and a missing seed is made up. The world's options are kept
+with it, every one as used, so it can be made again. The seed is any text; the template is one of
 AFMG's 14 procedural heightmaps (`npm run world -- --help` lists them; image
 heightmaps are not supported); points is the size of the grid (Lomia has
 10,000). The world is what AFMG would make as a new map from that seed, with
@@ -95,9 +165,43 @@ npm run server
 ```
 
 The API listens on port 3001 on every network interface. Set `PORT`, `HOST`,
-`WORLDSIM_DB` or `WORLDSIM_PACK` (the setting pack folder) to change that.
-The server starts with the world clock paused where it was last left; stop it
-with Ctrl-C so the clock is stored on the way out.
+`WORLDSIM_WORLDS` (the library folder) or `WORLDSIM_PACK` (the setting pack
+folder) to change that. It opens the world last opened, with its clock paused
+where it was left; stop it with Ctrl-C so the clock is stored on the way out.
+If `packages/client/dist` holds a built client (`npm run client:build`, or
+`WORLDSIM_CLIENT` names another folder), the server serves it at `/`.
+
+`WORLDSIM_DB=path/to/world.sqlite` makes the server serve that one file
+instead of the library, as it did before phase 7B: the world is always open,
+and the library, drafts and edits answer 409.
+
+**The library, drafts and edits**
+
+| Request | Returns |
+| --- | --- |
+| `GET /api/session` | Which world is open (`worldId`, `name`), and whether there is a library |
+| WebSocket `/api/session/stream` | The same on connecting, then whenever another world is opened or the open one closed or edited (`edited: true`) |
+| `GET /api/worlds` | Every world of the library, last opened first: ID, name, where it came from (the options it was made with, or the file it was imported from), settlements, cells, size, dates, bytes; and the open world's ID |
+| `GET /api/worlds/world-3` | One world as the list shows it |
+| `POST /api/worlds/world-3/open`, `POST /api/worlds/close` | Opens a world for everyone, or closes the open one. World routes answer 409 while none is open |
+| `POST /api/worlds/world-3/copy` with `{"name": "…"}` | Copies the world to a new ID, with its clock, avatar and edit log; the name is an edit of the copy |
+| `DELETE /api/worlds/world-3` | Moves the world to the trash; refused for the open world |
+| `POST /api/worlds/import` with an AFMG export as the body | Imports it as a new world, with its import report |
+| `GET /api/trash` | The worlds in the trash, with when each was deleted |
+| `POST /api/trash/world-3/restore` | Brings it back, under a new ID if its own was taken meanwhile |
+| `DELETE /api/trash/world-3`, `DELETE /api/trash` | Deletes one, or every one, for good |
+| `POST /api/worlds/world-3/edits` with one edit or a list | Applies them all or none, stores them and logs them. `{"kind": "world-info", "name": "…", "currentYear": 900, "eraName": "…"}` or `{"kind": "rename", "entityId": "settlement-641", "name": "…"}` (a state or province may also take `fullName`) |
+| `GET /api/worlds/world-3/edits` | The edit log, newest first, in pages |
+| `GET /api/worlds/world-3/names` | The world's details, and its settlements, states, provinces, religions and rivers with their names |
+| `GET /api/worldgen/options` | What the new-world form offers: templates, ranges, the usual size, sizes with their cost |
+| `GET /api/worldgen/seed` | A fresh seed |
+| `POST /api/drafts` with world options | Starts a draft, discarding any there was; options are checked first and refused by name. Answers 202 |
+| `GET /api/drafts/current` | The draft's state (`generating`, `importing`, `ready`, `failed` with why) and seconds; `null` when there is none |
+| `GET /api/drafts/draft-1/map`, `/summary` | A ready draft's map (as `/api/map`) and its counts, warnings and every option as used |
+| `POST /api/drafts/draft-1/keep` with `{"name": "…", "open": true}` | Keeps it in the library and, by default, opens it |
+| `DELETE /api/drafts/draft-1` | Discards it |
+
+**The open world**
 
 | Request | Returns |
 | --- | --- |
@@ -163,8 +267,9 @@ with `total`, `offset`, `limit` and `items`. They can be filtered:
 
 A city is generated the first time it is asked for and the last few are kept
 in memory, each with its layout and its daily life once those have been asked
-for. Nothing generated is written to the world store: the clock is the only
-state kept there besides the imported world.
+for. Nothing generated is written to the world store: the clock and the
+avatar are the only state kept there besides the world itself, as imported or
+made and then edited, and its edit log.
 
 ## Open the viewer
 
@@ -175,11 +280,14 @@ npm run client
 ```
 
 Then open `http://<that machine>:5173` in a browser, which may be on another
-machine. Drag to pan, scroll to zoom, and click a settlement to see its brief.
-Badanos is at `http://<that machine>:5173/#settlement-641`.
+machine (or use `npm start`, above, which serves everything on one port). The
+open world's map is at `#/world`: drag to pan, scroll to zoom, and click a
+settlement to see its brief. Badanos is at
+`http://<that machine>:5173/#/world/settlement-641`; the addresses of before
+the app, such as `#settlement-641`, still lead there.
 
 **Open city** in the settlement panel leads to the city inspector, also
-reachable directly at `#settlement-641/city`. It shows the summary as counts
+reachable directly at `#/world/settlement-641/city`. It shows the summary as counts
 and bars, the districts, a searchable list of households, and one household at
 a time with its members, their ages, kinship (partner of, child of, parent
 of), occupations and workplaces, its home, and the people it employs there.
@@ -1429,7 +1537,10 @@ npm run test:viewer # the viewer in a headless browser
 `npm run test:viewer` starts a server and the viewer on ports of their own,
 imports Lomia into a temporary world file, and drives the real viewer in
 headless Chromium: panes, the hover marker, colour by role, the legend, people
-moving about outside, and the frame rate. It needs a browser, which
+moving about outside, and the frame rate. `app.e2e.ts` drives the app over a
+temporary library: the world screen mounted and unmounted ten times with
+nothing left alive, the library, the trash, editing, and a new world from the
+form to its towns. It needs a browser, which
 `npx playwright install chromium` fetches once, so it is not part of
 `npm run check`. The town map reports what it last drew through
 `window.worldsim.map()`, which is what these tests read.

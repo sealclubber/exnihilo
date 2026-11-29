@@ -40,3 +40,8 @@ export function libraryPathFromEnv(): string {
 export function singleStoreFromEnv(): string | undefined {
   return process.env.WORLDSIM_DB || undefined;
 }
+
+/** The built client the server serves at `/` when it is there (`npm start` builds it). */
+export function clientPathFromEnv(): string {
+  return process.env.WORLDSIM_CLIENT || 'packages/client/dist';
+}

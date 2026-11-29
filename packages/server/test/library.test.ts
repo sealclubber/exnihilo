@@ -4,7 +4,7 @@
  * The server opens one world for everyone and can switch to another while it runs; each world keeps its own clock
  * and avatar in its own file.
  */
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -298,6 +298,23 @@ describe('a server serving one file', () => {
       expect(response.json().error).toMatch(/serves one world file \(WORLDSIM_DB\), not a library/);
     }
     expect((await app.inject({ url: '/api/session' })).json()).toEqual({ worldId: null, name: 'Lomia', library: false });
+    await app.close();
+  });
+});
+
+describe('the built client', () => {
+  it('is served at / beside the API when given', async () => {
+    const client = join(root, 'client');
+    mkdirSync(join(client, 'assets'), { recursive: true });
+    writeFileSync(join(client, 'index.html'), '<!doctype html><title>World Sim</title>');
+    writeFileSync(join(client, 'assets', 'app.js'), 'export {};');
+    const app = buildServer(WorldHost.ofLibrary(newLibrary(), pack), pack, { client });
+    const page = await app.inject({ url: '/' });
+    expect([page.statusCode, page.headers['content-type'], page.body]).toEqual([200, 'text/html; charset=utf-8', '<!doctype html><title>World Sim</title>']);
+    expect((await app.inject({ url: '/assets/app.js' })).headers['content-type']).toMatch(/^(application|text)\/javascript/);
+    expect((await app.inject({ url: '/api/worlds' })).json()).toEqual({ worlds: [], openId: null });
+    const missing = await app.inject({ url: '/api/nothing' });
+    expect([missing.statusCode, missing.json()]).toEqual([404, { error: 'nothing is served at GET /api/nothing' }]);
     await app.close();
   });
 });

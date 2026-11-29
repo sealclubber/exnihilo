@@ -1,0 +1,136 @@
+# Phase 7B Findings — The App
+
+Nov 29, 2026 · branch `7b-app`
+
+The gameplan is `sim-7b.md`. All eight steps are done: one commit per step, plus one fix to the boundaries test. This file has:
+
+- what was built;
+- where the build departs from the plan;
+- what was found on the way;
+- what the checks say.
+
+## What was built
+
+| Step | Commit | Result |
+| --- | --- | --- |
+| 1. Options | `8183d12` | `WorldOptionsSchema` in core. `toAfmgOptions`, `resolvedOptions` and `makeWorld` in worldgen. Both fixture worlds come out again from their options, and again from every option as resolved. A field out of range, or a template that is not offered, is refused by name. |
+| 2. Library and session | `58fa1dd` | A library folder holds one SQLite file per world, plus a trash. The server opens one world for everyone and switches while it runs. `/api/session/stream` tells viewers. Each world keeps its own clock and avatar. `WORLDSIM_DB` still serves one file. All 117 server tests that existed before pass unchanged. |
+| 3. Drafts | `7ec3a3d` | A world is made in a worker thread of its own, which ends when the world is made. There is one draft at a time. Options are checked before any worker starts. |
+| 4. React shell | `3671f65` | React 19.3.1. Routes are kept in the address after `#`, and the old addresses still work. `mountWorldView` mounts and unmounts today's viewer. `viewer.e2e.ts` and `new-world.e2e.ts` pass unedited. Ten mounts and unmounts leave nothing alive. |
+| (fix) | `f2ca77d` | The boundaries test now reads `.tsx` files as well. Step 3 had broken it with a comment; that is fixed. |
+| 5. Edits | `3dfc327` | `WorldEdit` with two kinds, `world-info` and `rename`. `applyEdit` is pure. Each world file gets an edit table, and the open world is rebuilt after an edit. A renamed settlement keeps its people. |
+| 6. Screens | `a6a3f49` | The library, the trash and the edit screen, plus importing an export. |
+| 7. New world | `4208dc6` | The form, a preview, pinning a rolled value, Keep, Regenerate and Discard. |
+| 8. One command | this commit | `npm start`, the README, `CLAUDE.md` and these findings. |
+
+**Timings**, on the development machine, generating and importing in the worker:
+
+| Points | Time | Memory |
+| --- | --- | --- |
+| 5,000 | 0.6 s | 320 MB peak |
+| 50,000 | 4.4 s | 770 MB peak |
+| 100,000 | 9.6 s | about 1.1 GB |
+
+- The 5,000- and 50,000-point peaks were measured in a separate process.
+- The 100,000-point figure is the server's own memory afterwards: it was holding the draft, and the worker had exited.
+- During the 100,000-point draft, the server answered its slowest status request in 1 ms.
+- Phase 7A measured 8.4 s for generating alone, on the main thread. The stop condition was twice that, so 9.6 s is well inside it.
+
+## Departures from the plan
+
+1. **Cultures cannot be renamed.**
+   - The city generator finds a culture's species by the culture's name: `pack.cultures.cultures[brief.culture.name]` (`city/generate.ts:65`, `cultures.yaml`).
+   - A renamed culture would fall back to the pack's default species, so the residents of its towns would change.
+   - A rename of a culture is refused, and the reason is given. The edit screen says so too.
+   - **For review:** should cultures be found by ID, or by a key of their own, so that their names can change freely?
+2. **Towns are counted besides capitals.**
+   - AFMG's `burgs.limit` leaves out the capitals, one per state (`burgs-generator.ts`).
+   - The form's field therefore reads "Towns besides capitals". Its highest value, 1,000, means as many as the land supports.
+3. **The usual map size is 1,280 × 800, not 1,920 × 1,080.** That is AFMG's size when it has no window to measure. The plan's number was a guess; the gameplan has been corrected.
+4. **The seed's dice asks the server.**
+   - No shipped code may call an unseeded random generator; the boundaries test checks this.
+   - The client therefore gets a seed from `GET /api/worldgen/seed`, which makes it as a new world's seed is made.
+   - The button is labelled **Roll**: the headless browser has no emoji font.
+5. **Leaving the new-world screen does not ask first.**
+   - The draft lives on the server until it is kept, discarded or replaced.
+   - Leaving loses nothing, and coming back shows the draft again; the e2e test does exactly that.
+   - `GET /api/drafts/current` answers `null`, not 404, when there is no draft.
+6. **The bar along the top sits above the world view's own header.** It does not replace it. The two show different things: the app's menu, and the world's name, date and status. The world view is unchanged, as the plan required.
+7. **There is no `@vitejs/plugin-react`.**
+   - Vite 8 compiles TSX itself, and `tsc` checks it with `"jsx": "react-jsx"`.
+   - The plugin would only add hot reloading of components.
+   - Dependencies added:
+     - `react` and `react-dom` 19.3.1;
+     - `@types/react` and `@types/react-dom` 19.3.0;
+     - `@fastify/static` 10.1.11.
+   - The newer `@types/react` and `@fastify/static` releases were under two weeks old, so the versions before them were taken.
+
+## Found on the way
+
+1. **One town in eleven in a generated world cannot be made yet.**
+   - AFMG 1.159 gives settlements specialty tags that `specialties.yaml` does not list. A city whose brief carries an unlisted tag refuses to be made, with the error "give it occupations or mark it ignored".
+   - The count was 2,099 of 23,775 settlements, across 28 generated worlds (14 templates, 2 seeds, 10,000 points).
+   - The missing tags, with how many settlements carry each:
+
+     | Tag | Settlements |
+     | --- | --- |
+     | tack | 1,804 |
+     | salt | 49 |
+     | clay | 33 |
+     | iron | 26 |
+     | honey | 26 |
+     | copper | 19 |
+     | camels | 18 |
+     | tea | 16 |
+     | white sand | 15 |
+     | gold | 14 |
+     | tobacco | 14 |
+     | game | 14 |
+     | mahogany | 10 |
+     | silk | 10 |
+     | wood | 9 |
+     | wool | 6 |
+     | dyes | 5 |
+     | grain | 5 |
+     | olives | 4 |
+     | stone | 4 |
+     | hemp | 1 |
+
+   - The pack is setting content, so it is left as it is, for your decision. Each tag could be given occupations, or marked `ignore`.
+   - Meanwhile the e2e tests enter only towns whose tags are all listed.
+2. **Two viewer tests are timing-sensitive.**
+   - "Marks on the map the person whose entry is hovered in the around-you panel" failed once in four full runs and passed alone. People move under the cursor.
+   - The watchman-colour test failed once in phase 6G's wrap-up, and has passed every run since.
+   - Neither was changed.
+3. **The life cost test fails when the machine is busy.**
+   - "Plans one day for Badanos within a few times a fixed piece of work" measured 8.8 and 6.5 yardsticks against a limit of 6. Both times, browser tests were running alongside it.
+   - It passes alone, and in a check on a quiet machine.
+4. **A rename changes every copy of a name.**
+   - Briefs carry the names of their state, province, religion and river.
+   - Each route exit carries the name, culture and state of the town it leads to.
+   - A rename of a settlement or a state updates the route exits that lead to it. The tests check every copy.
+   - A renamed settlement's city keeps its people, households, jobs and buildings. Only its `settlementName` changes, and any district named after the settlement.
+
+## Checks
+
+Final runs, on a quiet machine, before the last commit:
+
+| Run | Result |
+| --- | --- |
+| `npm run check` | Exit 0. 64 test files; 1,200 tests passed, 1 skipped, in 622 s |
+| `npm run test:viewer` | Exit 0. 3 test files; 37 tests passed, in 122 s |
+
+- 1 test is skipped: the rounds market test, left for review since phase 6G.
+- `test:viewer` now has three files:
+  - `viewer.e2e.ts`, with 25 tests, unedited;
+  - `new-world.e2e.ts`, with 2 tests, unedited;
+  - `app.e2e.ts`, with 10 tests, new.
+
+## Not done, as the plan said
+
+- A desktop wrapper.
+- Users and permissions. Anyone who can reach the server can delete a world.
+- Editing terrain.
+- Undoing an edit. The log is kept so that undo can come later.
+- Cutting AFMG's people steps out of generation.
+- Porting the inspector and the town map to React.

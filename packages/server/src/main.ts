@@ -1,10 +1,13 @@
 /**
  * Starts the server. Environment: WORLDSIM_WORLDS (the library folder), WORLDSIM_DB (one world file to serve
- * instead of the library), WORLDSIM_PACK (setting pack folder), HOST, PORT.
+ * instead of the library), WORLDSIM_PACK (setting pack folder), WORLDSIM_CLIENT (the built client, served at /
+ * when it is there), HOST, PORT.
  */
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { PackError } from '@worldsim/core';
 import { buildServer } from './app.ts';
-import { DEFAULT_STORE_PATH, libraryPathFromEnv, packPathFromEnv, singleStoreFromEnv } from './config.ts';
+import { DEFAULT_STORE_PATH, clientPathFromEnv, libraryPathFromEnv, packPathFromEnv, singleStoreFromEnv } from './config.ts';
 import { WorldHost } from './host.ts';
 import { WorldLibrary } from './library.ts';
 import { loadPack } from './pack-loader.ts';
@@ -40,7 +43,9 @@ try {
     console.log(`Library of ${library.list().length} worlds in ${libraryPath}`);
   }
 
-  const app = buildServer(worlds, pack);
+  // Built by `npm start`, the client is served beside the API; `npm run client` serves it on its own instead.
+  const client = clientPathFromEnv();
+  const app = buildServer(worlds, pack, existsSync(join(client, 'index.html')) ? { client: resolve(client) } : {});
   await app.listen({ host, port });
   const open = worlds.current();
   console.log(open ? `Serving ${open.name} (${open.world.settlements.length} settlements)` : 'No world is open');
@@ -51,6 +56,7 @@ try {
     console.log(present ? `The avatar is in ${present.settlementId}` : 'There is no avatar yet');
   }
   console.log(`API at http://${host}:${port}/api/worlds`);
+  if (existsSync(join(client, 'index.html'))) console.log(`The app at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/`);
 
   let stopping = false;
   const shutDown = () => {
