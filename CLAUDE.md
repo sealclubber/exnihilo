@@ -36,6 +36,9 @@ vendored in `packages/worldgen` and run headless (phase 7A).
   after them. Almost every field of a settlement brief comes from a burg. Cutting
   the pipeline after the terrain removes all of that, not just the towns. See
   "Towns are load-bearing" in `FINDINGS-7B.md` before planning the history phase.
+  AFMG does accept towns it did not place, put in between `culturesExpand` and
+  `states` (capitals first, locked to keep history's values): checked by the
+  prototype in `docs/prototypes/afmg-our-towns-steps.ts`.
 - `fixtures/afmg/lomia.json` remains the reference world that the tests run on.
 
 ## Commands

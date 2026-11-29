@@ -178,11 +178,63 @@ There are three ways to get there:
 - **(a)** Keep AFMG's culture and burg steps as history's starting point. History then rewrites or prunes towns
   and states. This is the least work, but the map still begins as AFMG imagined it.
 - **(b)** History places its own towns, then AFMG's later steps run on them: states, routes, provinces,
-  religions and `burgsSpecify`. AFMG has some of the hooks for this; the states generator already respects
-  *locked* states and capitals (`lockedCapitals` in `states-generator.ts`). It needs a check of how much of AFMG
-  tolerates burgs it did not place.
+  religions and `burgsSpecify`. Checked and working; see below.
 - **(c)** Our own steps replace AFMG's from `cultures` onward. This is the most work, and nothing of AFMG's
   people layer is left.
+
+### Can AFMG take towns it did not place? Yes, checked
+
+**Method.** I read the code, then ran a prototype: `docs/prototypes/afmg-our-towns-steps.ts`, with the check in
+`afmg-our-towns-run.ts`. It runs AFMG's steps one by one from our own wrapper (nothing under `vendor/afmg/` is
+edited). After `culturesExpand` it skips `Burgs.generate` and puts in towns of its own:
+
+- 104 towns, on every 40th populated cell by score;
+- the first 8 are capitals;
+- each has its own name, population, walls, citadel, plaza and temple.
+
+Then AFMG's remaining steps run as usual. The test world: seed 1127, continents, 10,000 points.
+
+| What was checked | Result |
+| --- | --- |
+| Our towns after the whole pipeline | All 104 kept: same IDs, same cells. No field we set was changed (name, population, walls, capital) |
+| States | 8, each grown from one of our capitals. 103 towns belong to a state; one stands in neutral land |
+| Routes | 82 routes; every one of our 104 towns is on a route |
+| Ports | 12, assigned by AFMG (see below) |
+| Provinces, religions | 37 provinces, 21 religions |
+| River names, specialties | All 175 rivers named. Towns given goods, such as artillery, coins and jewelry for a capital |
+| Size groups | Worked out by AFMG from our populations: 8 capitals, 69 towns, 27 villages |
+| Through our importer | 104 settlements, 10 warnings. Briefs carry our flags, AFMG's state names, routes and specialty tags |
+
+**What a town handed to AFMG must be:**
+
+1. **Capitals first.** A state's ID is its capital's burg ID, and states are looked up by array position
+   (`createStates` and `expandStates` in `states-generator.ts`). So the capitals must be burgs 1 to N, in order,
+   before any other town. Checked: with the capitals placed last, the `states` step fails ("Cannot destructure
+   property 'type' of 'states[s]'").
+2. **The shape AFMG's own step makes.**
+   - Each town needs: `i`, `cell`, `x`, `y`, `culture`, `feature` (`cells.f` of its cell), `capital` (1 or 0),
+     `state` (its own ID for a capital, 0 otherwise), `name` and `tags`.
+   - `cells.burg` must name the town on its cell.
+   - Each culture's `center` and `type` must exist, so AFMG's culture steps, or a stand-in for them, still come
+     first.
+3. **`lock: true` keeps what history decided.**
+   - `Burgs.specify` skips a locked town (`burgs-generator.ts`), so its population, walls, citadel, plaza,
+     temple and shanty town stay as given. AFMG still works out its size group.
+   - `assignPorts` also skips locked towns. Either history sets `port` itself (the ID of the body of water), or
+     the towns are locked only after `Burgs.assignPorts()` has run, as the prototype did: that gave 12 ports,
+     against none when they were locked before.
+4. **Other hooks.**
+   - `Routes.generate(lockedRoutes)` keeps routes it is given, so roads history made could be handed in.
+   - `States.regenerate` picks capitals from towns that already exist, weighted by population. So history
+     could place towns without saying which are capitals.
+   - States, provinces and religions have locks of their own.
+   - `Burgs.add(x, y)` is meant for a finished map: it reads `cells.state` and calls `Routes.connect`. It cannot
+     be used before the `states` and `routes` steps.
+
+So **way (b)**, where history places the towns and AFMG's later steps run on them, works with no change to
+AFMG. It needs only that our wrapper run the steps itself rather than call `GenerationPipeline.run`. Two of the
+later steps are random: state names and growth, and religions. They draw on AFMG's seeded generator, so the
+result is deterministic for a given seed and set of towns.
 
 **Cultures come before towns in AFMG.** That matters for the culture question. Today a culture is a territory
 with a name base, and the setting pack keys a culture's species by its name (`cultures.yaml`). If history founds
