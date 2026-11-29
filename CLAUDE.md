@@ -31,6 +31,11 @@ vendored in `packages/worldgen` and run headless (phase 7A).
   are not wanted.
 - A later phase cuts AFMG's pipeline after its terrain steps, and lets the world
   format hold a world with no settlements yet.
+- **AFMG's towns (burgs) are load-bearing.** Its states grow from capitals, its
+  routes run between burgs, and its provinces, religions and town features come
+  after them. Almost every field of a settlement brief comes from a burg. Cutting
+  the pipeline after the terrain removes all of that, not just the towns. See
+  "Towns are load-bearing" in `FINDINGS-7B.md` before planning the history phase.
 - `fixtures/afmg/lomia.json` remains the reference world that the tests run on.
 
 ## Commands

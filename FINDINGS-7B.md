@@ -111,6 +111,85 @@ The gameplan is `sim-7b.md`. All eight steps are done: one commit per step, plus
    - A rename of a settlement or a state updates the route exits that lead to it. The tests check every copy.
    - A renamed settlement's city keeps its people, households, jobs and buildings. Only its `settlementName` changes, and any district named after the settlement.
 
+## Towns are load-bearing: what cutting AFMG's burgs would take
+
+This is for planning the history phase, and for the culture question above. The plan "generate world >
+generate history > history creates the population centres" is right. But AFMG's towns (its *burgs*) are not
+an extra layer laid over the map. Most of what is on the map besides terrain comes from them. So does every
+input our town generator has.
+
+### Inside AFMG
+
+The order of AFMG's pipeline (`vendor/afmg/model/generation-pipeline.ts`), with what each step needs:
+
+| Steps | Needs burgs? | What they make |
+| --- | --- | --- |
+| `grid` … `ice` (heightmap, lakes, temperature, rainfall, the refined cells, rivers, biomes, ice) | No | The terrain. Everything up to here stands without a single town. |
+| `goods`, `rankCells` | No | What each cell yields, and how good each cell is to live on: its population score |
+| `cultures`, `culturesExpand` | No, but burgs need them | Culture centres placed on well-ranked cells and spread over the land. `Burgs.generate` only places towns on populated cells that have a culture (`burgs-generator.ts`: "There is no populated cells with culture assigned. Cannot generate states") |
+| `burgs` | (makes them) | Capitals first, then towns, placed by cell rank and culture |
+| `states` | Yes | Each state grows outward from a capital burg (`states-generator.ts`) |
+| `routes` | Yes | Roads, trails and sea routes are drawn between burgs (`routes-generator.ts`). With no burgs there are no routes. |
+| `religions` | Yes | Religions spread from origins among the burgs |
+| `burgsSpecify` | Yes | A town's port, walls, citadel, plaza, temple and shanty town; its size group |
+| `provinces` | Yes | Provinces are formed around burgs, capitals first, then by population (`provinces-generator.ts`) |
+| `markets`, `production` | Yes | The goods a town is known for, which become our specialty tags |
+| `riversSpecify`, `featureNames` | Cultures | Names for rivers and features, from the cultures' name bases |
+
+So "cut the pipeline after the terrain" means stopping after `ice` (or `rankCells`). Everything from
+`cultures` onward then goes: no towns, but also no states, provinces, religions, routes or specialties, and no
+names for rivers.
+
+### Inside this project
+
+A settlement brief is the only world input the town generator has (rule 3). Almost every field of a brief
+comes from a burg or from something a burg made:
+
+| Brief field | Comes from |
+| --- | --- |
+| `population`, `sizeGroup` | The burg's population and AFMG's size group |
+| `flags`: capital, port, citadel, walls, plaza, temple, shanty town | `burgsSpecify` |
+| `state`, `province`, `isProvinceSeat` | States and provinces, which are grown from burgs |
+| `culture`, with its name base | The culture the burg's cell belongs to |
+| `religion` | The religion of the burg's cell |
+| `specialtyTags` | AFMG's goods and production for the burg |
+| `routes`, with `leadsTo` for each exit | AFMG's routes, which run between burgs, and the next burg along each one |
+| `river`, `coast`, `climate` | The terrain: these would survive the cut |
+| `seed` | Derived from the settlement's ID |
+
+From the brief come the city, its layout, its daily life and its outsiders. Travellers arrive along the routes
+and say which town they came from, using `leadsTo`.
+
+### What this means for the history phase
+
+Whatever founds the towns has to hand over everything a brief holds, or the brief has to change. Concretely,
+the history step (or AFMG steps run after it) must supply:
+
+1. **Towns:** where they are, how many people they have, and what they are (port, walls, temple and so on).
+2. **Who they belong to:** a state, a province and a seat of each, a culture with a name base, and a religion.
+3. **Routes between them.** AFMG draws routes from the towns. Without AFMG's step there are no roads, and no
+   exits at the edge of a town.
+4. **Specialties**, or a decision that history supplies them some other way (rule 9: specialty tags are the only
+   trace of an economy).
+5. **Names**, for towns and for rivers. AFMG names rivers after the burgs are placed.
+
+There are three ways to get there:
+
+- **(a)** Keep AFMG's culture and burg steps as history's starting point. History then rewrites or prunes towns
+  and states. This is the least work, but the map still begins as AFMG imagined it.
+- **(b)** History places its own towns, then AFMG's later steps run on them: states, routes, provinces,
+  religions and `burgsSpecify`. AFMG has some of the hooks for this; the states generator already respects
+  *locked* states and capitals (`lockedCapitals` in `states-generator.ts`). It needs a check of how much of AFMG
+  tolerates burgs it did not place.
+- **(c)** Our own steps replace AFMG's from `cultures` onward. This is the most work, and nothing of AFMG's
+  people layer is left.
+
+**Cultures come before towns in AFMG.** That matters for the culture question. Today a culture is a territory
+with a name base, and the setting pack keys a culture's species by its name (`cultures.yaml`). If history founds
+the towns, it decides who lives where. The culture record would then naturally carry its people (species and
+name base) itself, rather than the pack looking its species up by a name. That would also make the rename
+question go away.
+
 ## Checks
 
 Final runs, on a quiet machine, before the last commit:
