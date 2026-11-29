@@ -32,6 +32,9 @@ import type {
   WorldListItem,
   WorldOptions,
   WorldOptionsForm,
+  WorldEdit,
+  WorldEditLog,
+  WorldNames,
 } from '@worldsim/core';
 import { type HouseholdFilters, listQuery } from './city-format.ts';
 
@@ -214,3 +217,8 @@ export const fetchDraftMap = (id: string) => get<MapGeometry>(`/api/drafts/${enc
 export const fetchDraftSummary = (id: string) => get<DraftSummary>(`/api/drafts/${encodeURIComponent(id)}/summary`);
 export const keepDraft = (id: string, body: { name?: string; open?: boolean }) => send<{ worldId: string }>('POST', `/api/drafts/${encodeURIComponent(id)}/keep`, body);
 export const discardDraft = (id: string) => send<object>('DELETE', `/api/drafts/${encodeURIComponent(id)}`);
+
+export const editWorld = (id: string, edits: WorldEdit | WorldEdit[]) => send<WorldListItem>('POST', `${world(id)}/edits`, edits);
+export const fetchEditLog = (id: string, offset = 0, limit = 100) => get<WorldEditLog>(`${world(id)}/edits?offset=${offset}&limit=${limit}`);
+export const fetchWorldNames = (id: string) => get<WorldNames>(`${world(id)}/names`);
+export const fetchWorldItem = (id: string) => get<WorldListItem>(world(id));

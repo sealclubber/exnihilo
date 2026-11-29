@@ -173,3 +173,96 @@ describe('the world screen', () => {
     expect(errors).toEqual([]);
   });
 });
+
+const LOMIA_FILE = fileURLToPath(new URL('../../../fixtures/afmg/lomia.json', import.meta.url));
+const row = (id: string, on = page) => on.locator(`tr[data-world="${id}"]`);
+const notice = (text: string | RegExp) => page.locator('.notice', { hasText: text });
+
+describe('the library', () => {
+  it('lists the worlds, the open one marked, with where each came from', async () => {
+    await page.goto(at('#/'));
+    await row(worldId).waitFor();
+    await expect.poll(() => row(worldId).locator('.badge').textContent()).toBe('open');
+    expect(await row(worldId).locator('td').nth(1).textContent()).toBe('Archipelago · seed 5005 · 5,000 points');
+    expect(await row(worldId).locator('td').nth(2).textContent()).toBe(world.settlements.length.toLocaleString('en-US'));
+    expect(await row(worldId).getByRole('button', { name: 'Delete' }).isDisabled()).toBe(true);
+  });
+
+  it('imports an AFMG export as a new world, and renames it in place', async () => {
+    await page.locator('input[type=file]').setInputFiles(LOMIA_FILE);
+    await notice(/Imported Lomia as world-2/).waitFor({ timeout: 60_000 });
+    await row('world-2').waitFor();
+    expect(await row('world-2').locator('td').nth(1).textContent()).toBe('imported from an upload');
+    await row('world-2').getByRole('button', { name: 'Lomia' }).click();
+    const input = row('world-2').getByRole('textbox');
+    await input.fill('Lomia Prime');
+    await input.press('Enter');
+    await expect.poll(() => row('world-2').locator('td.name button').textContent()).toBe('Lomia Prime');
+  });
+
+  it('copies a world, deletes the copy to the trash, and undoes the delete', async () => {
+    await row('world-2').getByRole('button', { name: 'Copy' }).click();
+    await row('world-3').waitFor();
+    expect(await row('world-3').locator('td.name button').textContent()).toBe('Lomia Prime');
+    await row('world-3').getByRole('button', { name: 'Delete' }).click();
+    await notice(/Moved Lomia Prime to the trash/).waitFor();
+    await row('world-3').waitFor({ state: 'detached' });
+    expect(await page.locator('a.trash-link').textContent()).toBe('Trash (1)');
+    await notice(/Moved Lomia Prime to the trash/).getByRole('button', { name: 'Undo' }).click();
+    await row('world-3').waitFor();
+  });
+
+  it('restores a world from the trash, and deletes one for good after asking', async () => {
+    await row('world-3').getByRole('button', { name: 'Delete' }).click();
+    await row('world-3').waitFor({ state: 'detached' });
+    await page.locator('a.trash-link').click();
+    await row('world-3').waitFor();
+    await row('world-3').getByRole('button', { name: 'Restore' }).click();
+    await notice(/Restored Lomia Prime/).waitFor();
+    await row('world-3').waitFor({ state: 'detached' });
+    await page.goto(at('#/'));
+    await row('world-3').getByRole('button', { name: 'Delete' }).click();
+    await row('world-3').waitFor({ state: 'detached' });
+    await page.goto(at('#/trash'));
+    await row('world-3').waitFor();
+    // Asked first, naming the world; declined, nothing goes.
+    const asked: string[] = [];
+    const answer = (accept: boolean) => page.once('dialog', (dialog) => void (asked.push(dialog.message()), accept ? dialog.accept() : dialog.dismiss()));
+    answer(false);
+    await row('world-3').getByRole('button', { name: 'Delete for good' }).click();
+    expect(asked[0]).toBe('Delete “Lomia Prime” (world-3) for good? This cannot be undone.');
+    expect(await row('world-3').count()).toBe(1);
+    answer(true);
+    await row('world-3').getByRole('button', { name: 'Delete for good' }).click();
+    await row('world-3').waitFor({ state: 'detached' });
+    expect(library.has('world-3', { trash: true })).toBe(false);
+    expect(await page.locator('p.empty').textContent()).toBe('The trash is empty.');
+  });
+});
+
+describe('editing a world', () => {
+  it('renames a settlement, which the world map then shows, and lists the edit in its history', async () => {
+    await page.goto(at('#/worlds/world-2/edit'));
+    await page.getByRole('searchbox', { name: 'Search names' }).fill('Badanos');
+    const name = page.getByRole('textbox', { name: 'Name of settlement-641' });
+    await name.fill('Badanos Nova');
+    await name.press('Enter');
+    await page.locator('ol.history li', { hasText: 'Renamed settlement-641 to “Badanos Nova”' }).waitFor();
+    expect(await page.locator('ol.history li').allTextContents()).toEqual([expect.stringContaining('Renamed settlement-641 to “Badanos Nova”'), expect.stringContaining('Set the world\'s name to “Lomia Prime”')]);
+    // Open it, and look at Badanos on its map.
+    await page.goto(at('#/'));
+    await row('world-2').getByRole('button', { name: 'Open' }).click();
+    await worldShown();
+    expect(await page.locator('#world-name').textContent()).toBe('Lomia Prime');
+    await page.evaluate(() => (location.hash = '#/world/settlement-641'));
+    await page.waitForFunction(() => document.querySelector('#panel h2')?.textContent === 'Badanos Nova', null, { timeout: 30_000 });
+  });
+
+  it('sends an edit of the open world to the world screen at once', async () => {
+    await page.goto(at('#/world'));
+    await worldShown();
+    await fetch(`${api}/api/worlds/world-2/edits`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'world-info', name: 'Lomia, Edited Elsewhere' }) });
+    await page.waitForFunction(() => document.querySelector('#world-name')?.textContent === 'Lomia, Edited Elsewhere', null, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+});
