@@ -46,6 +46,9 @@ const VERIFIED_VERSION = /^1\.158\./;
 const WATER_BELOW_HEIGHT = 20;
 const COASTAL_LAND = 1;
 
+/** AFMG's burg groups that are not our size groups: small places, taken in as villages. */
+const SMALL_PLACES = new Set(['hamlet', 'monastery', 'caravanserai', 'trading_post']);
+
 const TOP_LEVEL_SECTIONS_READ = ['info', 'settings', 'pack', 'grid', 'nameBases'];
 const PACK_SECTIONS_READ = [
   'cells',
@@ -271,7 +274,8 @@ export function importAfmg(source: unknown): ImportResult {
         }
         diplomacy[makeId('state', other)] = value;
       });
-      for (const war of rec.records('campaigns')) {
+      // AFMG 1.159 keeps wars in `pack.events` and gives states no `campaigns`: such a state has no wars here.
+      for (const war of rec.has('campaigns') ? rec.records('campaigns') : []) {
         const endYear = war.optionalInteger('end');
         const attacker = war.integer('attacker');
         const defender = war.integer('defender');
@@ -369,6 +373,9 @@ export function importAfmg(source: unknown): ImportResult {
   const riverCells = new Map<number, number[]>();
   const rivers: River[] = riverEntities.map(({ number, rec }) => {
     const cells = rec.integers('cells');
+    // AFMG ends the course of a river that pours off the edge of the map with -1: its course here ends at the
+    // last cell on the map.
+    if (cells.at(-1) === -1) cells.pop();
     cells.forEach((cell, index) => mustExist(cellNumbers, cell, rec, `cells[${index}]`, 'cell'));
     riverCells.set(number, cells);
     const parent = rec.integer('parent');
@@ -416,7 +423,8 @@ export function importAfmg(source: unknown): ImportResult {
       bearing: bearing(centre, neighbour.cell.center),
     });
 
-    const group = rec.string('group');
+    // AFMG's small places outside our size groups count as villages: its towns stand in until history makes them.
+    const group = SMALL_PLACES.has(rec.string('group')) ? 'village' : rec.string('group');
     const sizeGroup = SizeGroupSchema.safeParse(group);
     if (!sizeGroup.success) {
       throw rec.error('group', `must be one of ${SizeGroupSchema.options.join(', ')}, but is "${group}"`);

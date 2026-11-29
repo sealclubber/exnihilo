@@ -823,23 +823,26 @@ describe('the town as laid out', () => {
     await setTime(main, at(1, 12, 30));
     await open(main, BADANOS);
     const layout = await layoutOf(BADANOS);
-    expect(layout.summary.generator).toBe('grid');
+    // The staged generator has laid out the pack's towns since phase 6F.
+    expect(layout.summary.generator).toBe('staged');
     const rivers = layout.waters.filter((water) => water.kind === 'river');
     expect(rivers.length).toBeGreaterThan(0);
-    expect(await fact('generator').innerText()).toBe('grid');
+    expect(await fact('generator').innerText()).toBe('staged');
     expect(await pane('summary').locator('.layout-note').count()).toBe(0);
     // Badanos has no wall, so nothing is said of gates.
     expect(layout.walls).toHaveLength(0);
     expect(await fact('gates').count()).toBe(0);
     const state = await drawn();
-    expect(state.town).toEqual({ generator: 'grid', rivers: rivers.length, walls: 0, gates: 0, places: layout.places.length, living: true });
+    expect(state.town).toEqual({ generator: 'staged', rivers: rivers.length, walls: 0, gates: 0, places: layout.places.length, living: true });
     expect(state.people.length).toBeGreaterThan(900);
     expect(errors).toEqual([]);
   });
 
-  // The grid has no walls or plazas: the staged generator's town is looked at beside it, by name, until it is the pack's.
+  // Asked for by name, as the pack also lays them out. Vereceldo (253 people) is below the pack's `village.below`, so
+  // the village generator lays it out even when the staged one is named: its wall is a palisade, open where the ways
+  // pass, with no gates. It is looked at after the loop.
   it('says how many gates a walled town has and how large its plaza is, and draws them, as the staged generator lays it out', async () => {
-    for (const settlementId of [POMBAL, CEVILEFON, VERECELDO]) {
+    for (const settlementId of [POMBAL, CEVILEFON]) {
       await openAs(settlementId, 'staged');
       const layout = await layoutOf(settlementId, '?generator=staged');
       expect(layout.walls.length, settlementId).toBeGreaterThan(0);
@@ -862,6 +865,23 @@ describe('the town as laid out', () => {
         living: false,
       });
     }
+    await openAs(VERECELDO, 'staged');
+    const village = await layoutOf(VERECELDO, '?generator=staged');
+    expect(village.summary.generator).toBe('village');
+    expect(village.walls.length).toBeGreaterThan(0);
+    expect(village.walls.every((wall) => !wall.closed && wall.gates.length === 0)).toBe(true);
+    expect(village.summary.counts.gates).toBe(0);
+    expect(await fact('generator').innerText()).toBe('village');
+    expect(await fact('gates').innerText()).toBe('0');
+    expect(await fact('plaza').count()).toBe(0);
+    expect((await drawn()).town).toEqual({
+      generator: 'village',
+      rivers: village.waters.filter((water) => water.kind === 'river').length,
+      walls: village.walls.length,
+      gates: 0,
+      places: village.places.length,
+      living: false,
+    });
     // Pombal and Cevilefon have a plaza each.
     for (const settlementId of [POMBAL, CEVILEFON]) expect((await layoutOf(settlementId, '?generator=staged')).places.length, settlementId).toBeGreaterThan(0);
     expect(errors).toEqual([]);
@@ -911,7 +931,7 @@ describe('the town as laid out', () => {
     expect(JSON.stringify(await main.get<AvatarReport>('/api/avatar'))).toBe(avatarBefore);
     page.off('request', listen);
     // The layout served without the query is the pack's, as before.
-    expect((await layoutOf(POMBAL)).summary.generator).toBe('grid');
+    expect((await layoutOf(POMBAL)).summary.generator).toBe('staged');
     expect(errors).toEqual([]);
   });
 
