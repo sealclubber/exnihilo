@@ -33,6 +33,8 @@ export interface Generator {
   generate: GenerateWorld;
   /** The ids of AFMG's 14 procedural heightmap templates. */
   templateIds: () => Promise<string[]>;
+  /** The same templates, each with its English name. */
+  templates: () => Promise<Array<{ id: string; name: string }>>;
 }
 
 let loading: Promise<Generator> | undefined;
@@ -47,7 +49,7 @@ const stale = () => {
 export function loadGenerator(): Promise<Generator> {
   return (loading ??= (async () => {
     if (stale()) await buildBundle();
-    const bundle = (await import(pathToFileURL(bundlePath).href)) as { generateWorld: GenerateWorld; templateIds: () => Promise<string[]> };
-    return { generate: bundle.generateWorld, templateIds: bundle.templateIds };
+    const bundle = (await import(pathToFileURL(bundlePath).href)) as { generateWorld: GenerateWorld } & Omit<Generator, 'generate'>;
+    return { generate: bundle.generateWorld, templateIds: bundle.templateIds, templates: bundle.templates };
   })());
 }

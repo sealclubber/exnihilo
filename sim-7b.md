@@ -50,10 +50,10 @@ A new-world request is our own shape, not AFMG's, so the client and the API neve
 | `seed` | Any non-empty text | A fresh seed |
 | `template` | One of the 14 template IDs | AFMG's weighted pick |
 | `points` | Grid size, 1,000 to 100,000 | AFMG's default density |
-| `width`, `height` | Map size in pixels, 320 to 4,096 | 1,920 × 1,080 |
+| `width`, `height` | Map size in pixels, 320 to 4,096 | 1,280 × 800, AFMG's size when it has no window |
 | `temperature` | `{ equator, northPole, southPole }`, °C | AFMG's defaults |
 | `precipitation` | 0 to 500, AFMG's percentage | AFMG's default |
-| `states`, `cultures`, `towns` | Counts for the stopgap people layer | AFMG's gauss rolls |
+| `states`, `cultures`, `towns` | Counts for the stopgap people layer; towns are besides the states' capitals | AFMG's gauss rolls; towns as many as the land supports |
 
 `packages/worldgen` gains:
 
@@ -239,7 +239,7 @@ The old form, `#settlement-641` and `#settlement-641/city`, is redirected to the
 
 - Every field shows **random** until it is set. A field can be put back to random.
 - The seed has a dice button.
-- Size is offered as presets with their measured cost: 5,000 points (about 0.5 s), 10,000 (about 1 s), 20,000 (about 2 s), 50,000, and 100,000 (about 8 s, 1.4 GB).
+- Size is offered as presets with their measured cost: 5,000 points (about 0.6 s), 10,000 (about 1 s), 20,000 (about 2 s), 50,000 (about 4.4 s), and 100,000 (about 8 s, 1.4 GB).
 - The people-layer counts sit under a line saying they are AFMG's placeholders until history exists.
 
 **Generate** shows the state and the seconds while it runs. When the draft is ready, the screen shows:
