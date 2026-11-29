@@ -70,6 +70,26 @@ export interface WorldList {
   openId: string | null;
 }
 
+/** A world being made, not yet kept (`/api/drafts/current`). One at a time. */
+export interface DraftStatus {
+  draftId: string;
+  state: 'generating' | 'importing' | 'ready' | 'failed';
+  /** Why it failed, naming the option at fault where it can. */
+  error?: string;
+  /** Since it was asked for, or how long it took once ready or failed. */
+  seconds: number;
+}
+
+/** A ready draft, for deciding whether to keep it. */
+export interface DraftSummary {
+  draftId: string;
+  name: string;
+  options: ResolvedWorldOptions;
+  counts: ImportReport['counts'];
+  warnings: ImportReport['warnings'];
+  seconds: number;
+}
+
 /**
  * What `/api/session/stream` says, on connecting and whenever it changes: which world is open, and whether it was
  * just edited. `library: false` is a server serving one file (`WORLDSIM_DB`), whose library cannot be used.

@@ -3,6 +3,7 @@
  * things a browser can change are the clock and the avatar.
  */
 import websocket from '@fastify/websocket';
+import { WorldOptionsError } from '@worldsim/worldgen';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   type ApiError,
@@ -45,6 +46,7 @@ import {
 import { type CityFilters, type CityView, type PageRequest, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './cities.ts';
 import { AvatarKeeper } from './avatar.ts';
 import { ClockError, WorldClock } from './clock.ts';
+import { Drafts, type DraftsOptions } from './drafts.ts';
 import { WorldHost } from './host.ts';
 import { LibraryError } from './library.ts';
 import { WorldSession } from './session.ts';
@@ -115,6 +117,10 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   return buildServer(WorldHost.single(new WorldSession({ worldId: null, world, report, pack, clock, avatar }), pack), pack);
 }
 
+export interface ServerOptions {
+  drafts?: DraftsOptions;
+}
+
 /** Routes that serve the open world, and answer 409 when none is open. */
 const WORLD_ROUTES = /^\/api\/(world|map|settlements|clock|avatar)(\/|\?|$)/;
 const NO_WORLD = 'no world is open; open one from /api/worlds';
@@ -123,8 +129,12 @@ const NO_WORLD = 'no world is open; open one from /api/worlds';
  * The API over a host: the library's routes, and the open world's. Every world route reads the session open when the
  * request comes in, so opening another world takes effect at once.
  */
-export function buildServer(host: WorldHost, pack: SettingPack): FastifyInstance {
+export function buildServer(host: WorldHost, pack: SettingPack, options: ServerOptions = {}): FastifyInstance {
   const app = Fastify({ bodyLimit: MAX_UPLOAD });
+  const drafts = new Drafts(host, options.drafts);
+  app.addHook('onClose', async () => drafts.shutDown());
+  // For tests: how many draft workers are running.
+  app.decorate('drafts', drafts);
   const s = () => host.current() as WorldSession;
   const labels = JSON.stringify(packLabels(pack));
 
@@ -434,15 +444,17 @@ export function buildServer(host: WorldHost, pack: SettingPack): FastifyInstance
   });
   app.get('/api/session', (_request, reply) => reply.send(host.event()));
   /** A library route: its handler's answer, or the library's refusal with its status. */
-  const library = <P extends Record<string, string>>(method: 'GET' | 'POST' | 'DELETE', path: string, handle: (params: P, body: unknown) => unknown) => {
+  const library = <P extends Record<string, string>>(method: 'GET' | 'POST' | 'DELETE', path: string, handle: (params: P, body: unknown) => unknown, status = 200) => {
     app.route<{ Params: P; Body: unknown }>({
       method,
       url: path,
-      handler: (request, reply) => {
+      handler: async (request, reply) => {
         try {
-          return reply.send(handle(request.params as P, request.body));
+          const answer = await handle(request.params as P, request.body);
+          return reply.code(status).type(json).send(typeof answer === 'string' ? answer : JSON.stringify(answer));
         } catch (error) {
           if (error instanceof LibraryError) return send(reply, error.status, error.message);
+          if (error instanceof WorldOptionsError) return send(reply, 400, error.message);
           if (error instanceof AfmgImportError) return send(reply, 400, `the file is not an AFMG export the importer can read: ${error.message}`);
           throw error;
         }
@@ -470,6 +482,18 @@ export function buildServer(host: WorldHost, pack: SettingPack): FastifyInstance
     const id = host.requireLibrary().create(world, report, { kind: 'imported', file: 'an upload' });
     return { world: host.requireLibrary().describe(id), report };
   });
+  // ---- Drafts: worlds being made, one at a time ---------------------------------------------
+  library('GET', '/api/worldgen/options', () => drafts.options());
+  library('POST', '/api/drafts', (_params, body) => drafts.start(body ?? {}), 202);
+  library('GET', '/api/drafts/current', () => drafts.current());
+  library<{ id: string }>('GET', '/api/drafts/:id/map', ({ id }) => drafts.map(id));
+  library<{ id: string }>('GET', '/api/drafts/:id/summary', ({ id }) => drafts.summary(id));
+  library<{ id: string }>('POST', '/api/drafts/:id/keep', ({ id }, body) => drafts.keep(id, body));
+  library<{ id: string }>('DELETE', '/api/drafts/:id', ({ id }) => {
+    drafts.discard(id);
+    return {};
+  });
+
   library('GET', '/api/trash', () => list(true));
   library<{ id: string }>('POST', '/api/trash/:id/restore', ({ id }) => host.requireLibrary().describe(host.requireLibrary().restore(id)));
   library<{ id: string }>('DELETE', '/api/trash/:id', ({ id }) => {

@@ -67,12 +67,17 @@ export interface MadeWorld {
  * first field at fault. Cheap: nothing is generated.
  */
 export async function checkWorldOptions(given: unknown): Promise<WorldOptions & { seed: string }> {
+  return parseWorldOptions(given, await (await loadGenerator()).templateIds());
+}
+
+/** As `checkWorldOptions`, given the template IDs, so that the generator need not be loaded to check options. */
+export function parseWorldOptions(given: unknown, templateIds: readonly string[]): WorldOptions & { seed: string } {
   const parsed = WorldOptionsSchema.safeParse(given);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
     throw new WorldOptionsError(`world options: ${issue.path.join('.') || 'the options'}: ${issue.message}`);
   }
-  const bad = unknownTemplate(parsed.data, await (await loadGenerator()).templateIds());
+  const bad = unknownTemplate(parsed.data, templateIds);
   if (bad) throw new WorldOptionsError(`world options: ${bad}`);
   return { ...parsed.data, seed: parsed.data.seed ?? makeSeed() };
 }
