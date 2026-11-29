@@ -1,7 +1,7 @@
 /**
  * A worker thread that makes one draft world, or reads the new-world form, and exits (phase 7B). AFMG's generator
- * keeps global state and replaces `Math.random` while it runs, and a large world takes seconds and over a gigabyte:
- * none of that touches the server's own thread, and the memory goes back when the worker ends.
+ * keeps global state and swaps in a seeded random number generator while it runs, and a large world takes seconds and
+ * over a gigabyte: none of that touches the server's own thread, and the memory goes back when the worker ends.
  *
  * Its task comes in `workerData`; it posts `WorkerMessage`s back.
  */
