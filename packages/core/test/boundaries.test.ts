@@ -14,7 +14,7 @@ function sourceFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name === 'dist' ? [] : sourceFiles(path);
-    return /\.(ts|html|css)$/.test(entry.name) ? [path] : [];
+    return /\.(ts|tsx|html|css)$/.test(entry.name) ? [path] : [];
   });
 }
 
@@ -36,8 +36,9 @@ describe('package boundaries', () => {
     const names = shipped.map((path) => relative(PACKAGES, path));
     expect(names).toContain(join('core', 'src', 'afmg', 'importer.ts'));
     expect(names).toContain(join('server', 'src', 'storage.ts'));
-    expect(names).toContain(join('client', 'src', 'main.ts'));
+    expect(names).toContain(join('client', 'src', 'world-view.ts'));
     expect(names).toContain(join('client', 'index.html'));
+    expect(names).toContain(join('client', 'src', 'app', 'App.tsx'));
   });
 
   // "pack" alone is not checked: since phase 2 it also means a setting pack.

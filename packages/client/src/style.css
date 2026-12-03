@@ -25,6 +25,21 @@ body {
   background: var(--paper);
 }
 
+#root {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The world view: what the whole page was before phase 7B. */
+.world-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 header {
   display: flex;
   align-items: baseline;
@@ -845,7 +860,7 @@ main {
   cursor: pointer;
 }
 
-body > header .fold-all {
+.world-view > header .fold-all {
   margin-left: auto;
 }
 
@@ -1046,4 +1061,413 @@ body > header .fold-all {
 /* A home that is also a workplace: a box within the box, as on the map. */
 #inspector .legend .swatch.both {
   box-shadow: inset 0 0 0 2px #a8a8a0, inset 0 0 0 3px rgba(35, 39, 46, 0.6);
+}
+
+/* ---- The app (phase 7B) ---- */
+
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 16px;
+  background: #1f2a37;
+  color: #e5e7eb;
+  font-size: 13px;
+}
+
+.app-bar a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-bar a:hover {
+  text-decoration: underline;
+}
+
+.app-bar .brand {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.app-bar button {
+  border: 1px solid #4b5563;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.app-bar button:hover {
+  background: #374151;
+}
+
+.screen-message {
+  margin: 48px auto;
+  max-width: 480px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.screen-message.error {
+  color: #b42318;
+}
+
+.notices {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #1f2a37;
+  color: #f9fafb;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+}
+
+.notice.error {
+  background: #b42318;
+}
+
+.notice button {
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.notice .dismiss {
+  border: none;
+  font-size: 16px;
+}
+
+/* Screens of the app: the library, the trash, editing a world, a new world. */
+.screen {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 48px;
+}
+
+.screen-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 0;
+  border: none;
+}
+
+.screen-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.screen-head .actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.screen button,
+.screen .button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.screen button:hover:not(:disabled) {
+  background: #f2f4f7;
+}
+
+.screen button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.screen button.primary {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.screen button.primary:hover:not(:disabled) {
+  background: #1e40af;
+}
+
+.screen button.danger {
+  border-color: #fda29b;
+  color: #b42318;
+}
+
+.screen button.link {
+  border: none;
+  padding: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+}
+
+.screen .error {
+  color: #b42318;
+}
+
+.screen .hint,
+.screen .empty {
+  color: var(--muted);
+}
+
+table.worlds,
+table.names {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.worlds th,
+table.worlds td,
+table.names th,
+table.names td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+table.worlds th,
+table.names th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+table.worlds .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.worlds tr.open {
+  background: #eff6ff;
+}
+
+table.worlds .row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 11px;
+}
+
+.edit-section {
+  margin: 0 0 28px;
+  max-width: 900px;
+}
+
+.edit-section h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+form.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+form.details label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.screen input {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--ink);
+}
+
+.names-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.names-tools .tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.names-tools .tabs button.active {
+  border-color: var(--ink);
+}
+
+table.names td.id {
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+table.names input {
+  width: 100%;
+}
+
+ol.history {
+  margin: 0;
+  padding-left: 24px;
+}
+
+ol.history li {
+  margin: 4px 0;
+}
+
+ol.history .when {
+  color: var(--muted);
+  margin-right: 6px;
+}
+
+.new-world-columns {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+form.world-options {
+  flex: 0 0 380px;
+}
+
+form.world-options fieldset {
+  margin: 0 0 14px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+form.world-options legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+form.world-options .field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+form.world-options .field .label {
+  color: var(--muted);
+}
+
+form.world-options .field .control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+form.world-options input,
+form.world-options select {
+  width: 200px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+}
+
+form.world-options .to-random {
+  border: none;
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+form.world-options .dice {
+  padding: 2px 6px;
+}
+
+form.world-options .form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.draft {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-preview {
+  height: 420px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--water);
+}
+
+.map-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.draft .keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.draft .keep label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+table.resolved caption {
+  text-align: left;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+
+table.resolved th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 2px 12px 2px 0;
+}
+
+table.resolved td {
+  padding: 2px 8px 2px 0;
+}
+
+.draft .making {
+  font-size: 16px;
 }

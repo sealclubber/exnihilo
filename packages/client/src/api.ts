@@ -24,6 +24,17 @@ import type {
   SettlementBrief,
   SettlementDraw,
   WorldSummary,
+  DraftStatus,
+  DraftSummary,
+  ImportReport,
+  SessionEvent,
+  WorldList,
+  WorldListItem,
+  WorldOptions,
+  WorldOptionsForm,
+  WorldEdit,
+  WorldEditLog,
+  WorldNames,
 } from '@worldsim/core';
 import { type HouseholdFilters, listQuery } from './city-format.ts';
 
@@ -35,7 +46,8 @@ export const API_URL: string =
   // An address given as ?api=... wins, so one viewer can be pointed at more than one server.
   new URLSearchParams(location.search).get('api')?.replace(/\/+$/, '') ||
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ||
-  `${location.protocol}//${location.hostname}:3001`;
+  // Built and served by the server itself (`npm start`), the API is on the page's own origin.
+  (import.meta.env.PROD ? location.origin : `${location.protocol}//${location.hostname}:3001`);
 
 async function get<T>(path: string): Promise<T> {
   let response: Response;
@@ -161,3 +173,53 @@ export async function postAvatar(action: AvatarAction, body: object = {}): Promi
 export function watchAvatar(onState: (report: AvatarReport) => void): () => void {
   return watch('/api/avatar/stream', onState);
 }
+
+// ---- The app: the open world, the library, drafts (phase 7B) ------------------------------------
+
+/** Sends a request with a JSON body, or none, and gives the answer; a refusal comes back as an error with the server's reason. */
+async function send<T>(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method,
+      ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw new Error(`Cannot reach the server at ${API_URL}. Is it running?`);
+  }
+  const answer = (await response.json().catch(() => undefined)) as (T & { error?: string }) | undefined;
+  if (!response.ok) throw new Error(answer?.error ?? `The server answered ${response.status} for ${path}`);
+  return answer as T;
+}
+
+const world = (id: string) => `/api/worlds/${encodeURIComponent(id)}`;
+
+export const fetchSession = () => get<SessionEvent>('/api/session');
+/** Listens for which world is open: on connecting, and whenever it changes or is edited. */
+export function watchSession(onEvent: (event: SessionEvent) => void): () => void {
+  return watch('/api/session/stream', onEvent);
+}
+export const fetchWorlds = () => get<WorldList>('/api/worlds');
+export const openWorld = (id: string) => send<SessionEvent>('POST', `${world(id)}/open`);
+export const closeWorld = () => send<SessionEvent>('POST', '/api/worlds/close');
+export const copyWorld = (id: string) => send<WorldListItem>('POST', `${world(id)}/copy`);
+export const trashWorld = (id: string) => send<WorldList>('DELETE', world(id));
+export const importWorld = (exported: unknown) => send<{ world: WorldListItem; report: ImportReport }>('POST', '/api/worlds/import', exported);
+export const fetchTrash = () => get<WorldList>('/api/trash');
+export const restoreWorld = (id: string) => send<WorldListItem>('POST', `/api/trash/${encodeURIComponent(id)}/restore`);
+export const purgeWorld = (id: string) => send<WorldList>('DELETE', `/api/trash/${encodeURIComponent(id)}`);
+export const emptyTrash = () => send<WorldList>('DELETE', '/api/trash');
+
+export const fetchWorldOptionsForm = () => get<WorldOptionsForm>('/api/worldgen/options');
+export const startDraft = (options: WorldOptions) => send<DraftStatus>('POST', '/api/drafts', options);
+export const fetchDraft = () => get<DraftStatus | null>('/api/drafts/current');
+export const fetchDraftMap = (id: string) => get<MapGeometry>(`/api/drafts/${encodeURIComponent(id)}/map`);
+export const fetchDraftSummary = (id: string) => get<DraftSummary>(`/api/drafts/${encodeURIComponent(id)}/summary`);
+export const keepDraft = (id: string, body: { name?: string; open?: boolean }) => send<{ worldId: string }>('POST', `/api/drafts/${encodeURIComponent(id)}/keep`, body);
+export const discardDraft = (id: string) => send<object>('DELETE', `/api/drafts/${encodeURIComponent(id)}`);
+
+export const editWorld = (id: string, edits: WorldEdit | WorldEdit[]) => send<WorldListItem>('POST', `${world(id)}/edits`, edits);
+export const fetchEditLog = (id: string, offset = 0, limit = 100) => get<WorldEditLog>(`${world(id)}/edits?offset=${offset}&limit=${limit}`);
+export const fetchWorldNames = (id: string) => get<WorldNames>(`${world(id)}/names`);
+export const fetchWorldItem = (id: string) => get<WorldListItem>(world(id));
+export const fetchSeed = () => get<{ seed: string }>('/api/worldgen/seed');

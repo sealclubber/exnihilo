@@ -1,5 +1,6 @@
 export * from './schema.ts';
 export * from './api.ts';
+export * from './worldgen-options.ts';
 export { makeId, idNumber, byIdNumber } from './ids.ts';
 export { bearing } from './geometry.ts';
 export { deriveSeed } from './seed.ts';
@@ -57,3 +58,5 @@ export {
   type AvatarTown,
   type Perception,
 } from './avatar/avatar.ts';
+export * from './edit/records.ts';
+export { applyEdit, applyEdits, changedEntities, parseEdit, EditError } from './edit/apply.ts';

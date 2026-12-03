@@ -107,6 +107,12 @@ export async function templateIds(): Promise<string[]> {
   return Object.keys(heightmapTemplates);
 }
 
+/** AFMG's procedural heightmap templates: each one's id and its English name. */
+export async function templates(): Promise<Array<{ id: string; name: string }>> {
+  const { heightmapTemplates } = await import('@/data/heightmap-templates');
+  return Object.entries(heightmapTemplates as Record<string, { name: string }>).map(([id, template]) => ({ id, name: template.name }));
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Makes one world. A call made while another is running waits for it: the generator's state is global. */

@@ -1,12 +1,45 @@
 # World Sim
 
-A persistent world explored from a world map down to a street. Worlds are
-authored in Azgaar's Fantasy Map Generator (AFMG) and imported. Each settlement
+A persistent world explored from a world map down to a street. Each settlement
 is turned into a city of simulated residents who will later follow daily
 routines, have generated histories, and be talked to through an LLM.
 
 Work is done in phases, one gameplan per phase. Read the gameplan for the
 current phase before starting, and the README for how things run today.
+
+## Direction
+
+The project is an app (phase 7B, `sim-7b.md`). You create a world from a seed and
+options, keep it in a library, open it, edit it and explore it, all from the
+browser (`npm start`).
+
+**Where worlds come from.** The flow being built toward runs in three steps,
+each decoupled from the next as the town generator is from the world:
+
+1. **Generate the world:** terrain, climate, rivers and biomes.
+2. **Generate its history.**
+3. **History creates the population centres:** settlements, states and cultures.
+
+**AFMG is a quarry, not a format.** The terrain generator is lifted from Azgaar's
+Fantasy Map Generator (AFMG) because it is open source and the work is done. It is
+vendored in `packages/worldgen` and run headless (phase 7A).
+
+- There is **no goal of compatibility** with AFMG exports. Other parts of AFMG may
+  be lifted later, when there is a reason to.
+- AFMG's towns, states, cultures and names are a **stopgap** until the history
+  simulation exists, so map them simply. AFMG's wars, campaigns and coats of arms
+  are not wanted.
+- A later phase cuts AFMG's pipeline after its terrain steps, and lets the world
+  format hold a world with no settlements yet.
+- **AFMG's towns (burgs) are load-bearing.** Its states grow from capitals, its
+  routes run between burgs, and its provinces, religions and town features come
+  after them. Almost every field of a settlement brief comes from a burg. Cutting
+  the pipeline after the terrain removes all of that, not just the towns. See
+  "Towns are load-bearing" in `FINDINGS-7B.md` before planning the history phase.
+  AFMG does accept towns it did not place, put in between `culturesExpand` and
+  `states` (capitals first, locked to keep history's values): checked by the
+  prototype in `docs/prototypes/afmg-our-towns-steps.ts`.
+- `fixtures/afmg/lomia.json` remains the reference world that the tests run on.
 
 ## Commands
 
@@ -16,10 +49,11 @@ current phase before starting, and the README for how things run today.
 | The viewer in a headless browser | `npm run test:viewer` |
 | Tests only | `npm test` |
 | Type-check only | `npm run typecheck` |
-| Import an AFMG export | `npm run import -- fixtures/afmg/lomia.json` |
-| Make a world from a seed | `npm run world -- --seed <seed> --template <id> --points <number>` |
+| Build the client and start the app on one port | `npm start` |
+| Import an AFMG export into the library | `npm run import -- fixtures/afmg/lomia.json [--name <name>]` |
+| Make a world from a seed into the library | `npm run world -- [--seed <seed>] [--template <id>] [--points <number>] [--name <name>]` |
 | Start the API server | `npm run server` |
-| Start the viewer | `npm run client` |
+| Start the client, reloading on edits | `npm run client` |
 | Generate one city | `npm run generate -- <settlement id>` |
 | Print a settlement's day | `npm run day -- <settlement id> --day <number>` |
 | Draw a town's layout to SVG | `npm run render -- <settlement id>` |
@@ -34,7 +68,7 @@ with the grid laying every town out). Run a single test file with
 | Task | Time |
 | --- | --- |
 | `npm run check` (type-check and every test) | about 5 minutes |
-| `npm run test:viewer` | about 1 minute |
+| `npm run test:viewer` | about 2 minutes |
 | `packages/core/test/staged-roads.test.ts` (stages 1 to 3 for all 682 settlements) | about 10 seconds |
 | `packages/core/test/staged-wall.test.ts` (stages 4 and 5 for all 682 settlements) | about 10 seconds |
 | `packages/core/test/staged-mesh.test.ts` (stages 6 to 9 for all 682 settlements) | about 30 seconds |
@@ -50,10 +84,12 @@ the server. Run `npm run check` before calling any task done.
 | Path | Holds | May depend on |
 | --- | --- | --- |
 | `packages/core` | World format, AFMG importer, setting pack format, city generator, layout format and generators, daily life, outsiders, the avatar | Nothing in this repository; `d3-delaunay` and `clipper2-ts` |
-| `packages/server` | SQLite storage, pack loader, commands, world clock, the avatar's state, HTTP API | `core` |
-| `packages/client` | Browser viewer, city inspector and living town map | `core`, for types only |
+| `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` at commit `2d95440`, the headless wrapper and its bundle; makes a world from a seed and options | `core` |
+| `packages/server` | The library of worlds and its trash, the open world, drafts in a worker thread, edits, SQLite storage, pack loader, commands, world clock, the avatar's state, HTTP API | `core`, `worldgen` |
+| `packages/client` | The app (React): library, trash, new world, editing, and the world view (world map, city inspector, living town map) | `core`, for types only; `react` |
 | `packs/medieval` | The first setting pack, as YAML | n/a |
 | `fixtures/afmg/lomia.json` | The Lomia export used by every test | n/a |
+| `fixtures/worlds` | Options and fingerprints of generated test worlds | n/a |
 
 ## Rules that always hold
 
@@ -62,9 +98,12 @@ enforce them. Do not weaken that test to make a change pass.
 
 1. **`core` is pure.** No disk, network, clock or unseeded randomness. It
    receives parsed data and returns data.
-2. **AFMG stops at the importer.** Only `packages/core/src/afmg` may know
-   AFMG's structures or field names. Everything else reads our own world
-   format, so that AFMG can be replaced later.
+2. **AFMG stops at worldgen and the importer.** Only `packages/worldgen` and
+   `packages/core/src/afmg` may know AFMG's structures, field names or option
+   names. Everything else reads our own world format and option shapes, so
+   that AFMG can be replaced piece by piece. Nothing under
+   `packages/worldgen/vendor/afmg/` is edited, and the pinned commit changes
+   only when a gameplan says so.
 3. **The brief is the generator's only world input.** The city generator
    takes a settlement brief, a setting pack and a seed, and reads nothing else.
 4. **No setting knowledge in code.** Code knows the seven workforce
@@ -109,7 +148,8 @@ enforce them. Do not weaken that test to make a change pass.
     it never depends on which other plans were computed, or in what order.
 15. **`core` never reads a clock.** Game time is always an argument. The
     world clock lives in `server`. The clock and the avatar are the only
-    state stored besides the imported world.
+    state stored besides the world itself (imported or generated, then
+    changed only by edits) and its edit log.
 16. **The client stays thin.** It moves dots along the trips it was sent,
     shows the outside stays it was sent at their points, moves the avatar
     along the path it was sent, and shows a clock. It does not plan, choose,
@@ -181,6 +221,22 @@ enforce them. Do not weaken that test to make a change pass.
     nothing but the brief.
 33. **Vagrants are never indoors, and the watch leaves them alone.** Where
     they may sleep, and everything they do, is pack data.
+
+34. **Every change to a kept world is an edit.** It is a `WorldEdit` record,
+    applied by the pure `applyEdit` in `packages/core/src/edit`, stored with
+    the world and kept in its edit log. No endpoint, command or screen writes
+    a world's entities any other way. A new kind of change, terrain included,
+    is a new kind of edit. An edit that would change residents without saying
+    so is refused: that is why cultures are not renamed.
+35. **Only the trash deletes a world.** Deleting moves a world's file to the
+    trash; a file is removed only by deleting it from the trash or emptying
+    it, after a confirmation. Nothing empties the trash on its own.
+36. **One open world, for everyone.** The server has at most one world open;
+    opening another switches every viewer, and each is told. A world's clock
+    and avatar live in its own file.
+37. **The generator runs apart.** AFMG's generator keeps global state and
+    swaps in its own random number generator; it runs in a worker thread of
+    its own (`draft-worker.ts`), never on the server's thread.
 
 ## The layout format
 
@@ -311,8 +367,14 @@ centre, x east and y south; bearings are degrees clockwise from north.
   against a number of seconds.
 - **Pack files are for people.** Keep the explanatory comments at the top of
   each YAML file accurate when the format changes.
-- **Imports** use explicit `.ts` extensions; the client imports types only
-  from `@worldsim/core`.
+- **Imports** use explicit `.ts` extensions (`.tsx` for React components); the
+  client imports types only from `@worldsim/core`.
+- **The client's screens are React; the world view is not.** Library, trash,
+  new world and editing are components in `packages/client/src/app`. The world
+  map, inspector and town map are the imperative code of before, mounted by
+  `mountWorldView`, which must take down every stream, timer, listener and
+  observer it started (`app.e2e.ts` counts them). Routes live in the hash
+  (`address.ts`); the old `#settlement-641` addresses still work.
 
 ## Working agreement
 
@@ -332,11 +394,11 @@ centre, x east and y south; bearings are degrees clockwise from north.
 
 ## Later phases, for orientation
 
-Residents reacting to the avatar or to outsiders, travel between settlements, goods and
-trade, lodging that fills up, encounters and conversation between residents, needs
-and state that carry from day to day, a layout generator that makes
-natural-looking towns, building footprints, history generated backward from
-the present, persistence of changes, and LLM conversations. Do not build ahead for
+Terrain-only world generation, a history simulation that founds the
+settlements, states and cultures in place of AFMG's, residents reacting to the
+avatar or to outsiders, travel between settlements, goods and trade, lodging
+that fills up, encounters and conversation between residents, needs and state
+that carry from day to day, persistence of changes, and LLM conversations. Do not build ahead for
 these, but do not make choices that block them: records need stable IDs, and
 anything a later generator derives must come from the brief, the pack and a
 seed.

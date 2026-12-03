@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@fastify/static": "10.1.11",
     "@fastify/websocket": "^11.3.7",
     "@worldsim/core": "0.1.0",
     "@worldsim/worldgen": "0.1.0",

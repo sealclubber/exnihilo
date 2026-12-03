@@ -3,17 +3,39 @@
  * importer from core, and stores the result.
  */
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { type ImportReport, importAfmg } from '@worldsim/core';
+import { WorldLibrary } from './library.ts';
 import { WorldStore } from './storage.ts';
 
-export function importFile(exportPath: string, storePath: string): ImportReport {
-  let parsed: unknown;
+function readExport(exportPath: string): unknown {
   try {
-    parsed = JSON.parse(readFileSync(exportPath, 'utf8'));
+    return JSON.parse(readFileSync(exportPath, 'utf8'));
   } catch (error) {
     throw new Error(`cannot read ${exportPath}: ${(error as Error).message}`);
   }
-  const { world, report } = importAfmg(parsed);
+}
+
+/** Imports an export into the library as a new world. */
+export function importIntoLibrary(exportPath: string, libraryPath: string, name?: string): { id: string; report: ImportReport } {
+  const { world, report } = importAfmg(readExport(exportPath));
+  const library = new WorldLibrary(libraryPath);
+  const id = library.create(world, report, { kind: 'imported', file: basename(exportPath) });
+  if (name !== undefined) {
+    // A name of our own is an edit of the imported world, as every change to a world is.
+    const store = new WorldStore(library.pathOf(id));
+    try {
+      store.edit([{ kind: 'world-info', name }], new Date().toISOString());
+    } finally {
+      store.close();
+    }
+  }
+  return { id, report };
+}
+
+/** Imports an export into one world file, replacing what it held. */
+export function importFile(exportPath: string, storePath: string): ImportReport {
+  const { world, report } = importAfmg(readExport(exportPath));
   const store = new WorldStore(storePath);
   try {
     store.save(world, report);

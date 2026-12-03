@@ -9,6 +9,8 @@ import type { Outsider, Party, Traveller, Vagrant } from './outsiders/records.ts
 import type { AvatarSettings, Calendar } from './pack/schema.ts';
 import type { CategoryId } from './pack/schema.ts';
 import type { ImportReport, Point, RouteKind, SizeGroup, WorldInfo } from './schema.ts';
+import type { ResolvedWorldOptions } from './worldgen-options.ts';
+import type { LoggedEdit } from './edit/records.ts';
 
 export interface WorldSummary {
   info: WorldInfo;
@@ -38,6 +40,91 @@ export interface MapGeometry {
 
 export interface ApiError {
   error: string;
+}
+
+// ---- The library of worlds (phase 7B) ----------------------------------------------------------
+
+/** How a world came to be: made from options, every one of them as used, or imported from a file. */
+export type WorldOrigin = { kind: 'generated'; options: ResolvedWorldOptions } | { kind: 'imported'; file: string };
+
+/** One world in the library or the trash, read without loading the world. */
+export interface WorldListItem {
+  id: string;
+  name: string;
+  /** Absent for a file written before phase 7B. */
+  origin?: WorldOrigin;
+  settlements: number;
+  cells: number;
+  width: number;
+  height: number;
+  /** ISO times, kept by the server. */
+  created?: string;
+  opened?: string;
+  trashed?: string;
+  /** The file's size on disk. */
+  bytes: number;
+}
+
+export interface WorldList {
+  worlds: WorldListItem[];
+  /** The world open for everyone, if any. */
+  openId: string | null;
+}
+
+/** A world's edit log, newest first (`/api/worlds/:id/edits`). */
+export interface WorldEditLog {
+  worldId: string;
+  items: LoggedEdit[];
+  total: number;
+}
+
+/** Something that can be renamed, with its name. */
+export interface NamedEntity {
+  id: string;
+  name: string;
+  fullName?: string;
+}
+
+/** A world's details and everything in it that can be renamed, for the edit screen (`/api/worlds/:id/names`). */
+export interface WorldNames {
+  worldId: string;
+  info: { name: string; currentYear: number; eraName: string };
+  settlements: NamedEntity[];
+  states: NamedEntity[];
+  provinces: NamedEntity[];
+  religions: NamedEntity[];
+  rivers: NamedEntity[];
+}
+
+/** A world being made, not yet kept (`/api/drafts/current`). One at a time. */
+export interface DraftStatus {
+  draftId: string;
+  state: 'generating' | 'importing' | 'ready' | 'failed';
+  /** Why it failed, naming the option at fault where it can. */
+  error?: string;
+  /** Since it was asked for, or how long it took once ready or failed. */
+  seconds: number;
+}
+
+/** A ready draft, for deciding whether to keep it. */
+export interface DraftSummary {
+  draftId: string;
+  name: string;
+  options: ResolvedWorldOptions;
+  counts: ImportReport['counts'];
+  warnings: ImportReport['warnings'];
+  seconds: number;
+}
+
+/**
+ * What `/api/session/stream` says, on connecting and whenever it changes: which world is open, and whether it was
+ * just edited. `library: false` is a server serving one file (`WORLDSIM_DB`), whose library cannot be used.
+ */
+export interface SessionEvent {
+  worldId: string | null;
+  name: string | null;
+  library: boolean;
+  edited?: boolean;
 }
 
 /** Display names for everything a city's records refer to by ID. */

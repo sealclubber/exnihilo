@@ -2,7 +2,9 @@
  * The HTTP API. The server owns the world and the browser views it; the only
  * things a browser can change are the clock and the avatar.
  */
+import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
+import { WorldOptionsError, makeSeed } from '@worldsim/worldgen';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   type ApiError,
@@ -35,14 +37,21 @@ import {
   type SettlementBrief,
   type SettlementDraw,
   type World,
+  type WorldList,
+  AfmgImportError,
+  EditError,
+  importAfmg,
   drawOf,
   expectedTravellers,
   packLabels,
 } from '@worldsim/core';
-import { type CityFilters, type CityView, type PageRequest, CityCache, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './cities.ts';
+import { type CityFilters, type CityView, type PageRequest, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './cities.ts';
 import { AvatarKeeper } from './avatar.ts';
 import { ClockError, WorldClock } from './clock.ts';
-import { mapGeometry, settlementList, worldSummary } from './views.ts';
+import { Drafts, type DraftsOptions } from './drafts.ts';
+import { WorldHost } from './host.ts';
+import { LibraryError } from './library.ts';
+import { WorldSession } from './session.ts';
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -87,6 +96,9 @@ export interface AppOptions {
   avatar?: AvatarKeeper;
 }
 
+/** The largest body accepted: an AFMG export posted to the library (Lomia's is 7 MB; one of 100,000 points, 75 MB). */
+export const MAX_UPLOAD = 200 * 1024 * 1024;
+
 /** The layout generators a request may name. */
 const LAYOUT_GENERATORS = [GRID_GENERATOR, STAGED_GENERATOR] as const;
 
@@ -102,28 +114,47 @@ function numberOf(query: Query, name: string, fallback: number): number | string
 }
 
 export function buildApp(world: World, report: ImportReport, pack: SettingPack, options: AppOptions = {}): FastifyInstance {
-  const app = Fastify();
   const clock = options.clock ?? new WorldClock({ now: () => Date.now(), rates: pack.time.rates, defaultRate: pack.time.defaultRate });
+  const avatar = options.avatar ?? new AvatarKeeper();
+  return buildServer(WorldHost.single(new WorldSession({ worldId: null, world, report, pack, clock, avatar }), pack), pack);
+}
 
-  // The world does not change while the server runs, so each body is built once.
-  const summary = JSON.stringify(worldSummary(world, report));
-  const geometry = JSON.stringify(mapGeometry(world));
-  const settlements = JSON.stringify(settlementList(world));
+export interface ServerOptions {
+  drafts?: DraftsOptions;
+  /** The built client (`packages/client/dist`), served at `/` beside the API, for `npm start`. */
+  client?: string;
+}
+
+/** Routes that serve the open world, and answer 409 when none is open. */
+const WORLD_ROUTES = /^\/api\/(world|map|settlements|clock|avatar)(\/|\?|$)/;
+const NO_WORLD = 'no world is open; open one from /api/worlds';
+
+/**
+ * The API over a host: the library's routes, and the open world's. Every world route reads the session open when the
+ * request comes in, so opening another world takes effect at once.
+ */
+export function buildServer(host: WorldHost, pack: SettingPack, options: ServerOptions = {}): FastifyInstance {
+  const app = Fastify({ bodyLimit: MAX_UPLOAD });
+  if (options.client !== undefined) void app.register(fastifyStatic, { root: options.client, prefix: '/' });
+  const drafts = new Drafts(host, options.drafts);
+  app.addHook('onClose', async () => drafts.shutDown());
+  // For tests: how many draft workers are running.
+  app.decorate('drafts', drafts);
+  const s = () => host.current() as WorldSession;
   const labels = JSON.stringify(packLabels(pack));
-  const briefs = new Map<string, SettlementBrief>(world.settlements.map((brief) => [brief.id, brief]));
-  const cities = new CityCache(pack);
 
   // The viewer is served from another origin, often another machine. A browser asks leave
   // before it posts from one; the clock's controls are the only things that can be posted to.
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Access-Control-Allow-Origin', '*');
     if (request.method === 'OPTIONS') {
-      return reply.header('Access-Control-Allow-Methods', 'GET, POST').header('Access-Control-Allow-Headers', 'Content-Type').code(204).send();
+      return reply.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE').header('Access-Control-Allow-Headers', 'Content-Type').code(204).send();
     }
+    if (WORLD_ROUTES.test(request.url) && host.current() === undefined) return send(reply, 409, NO_WORLD);
   });
 
   // ---- The clock ----------------------------------------------------------------------
-  app.get('/api/clock', (_request, reply) => reply.send(clock.read()));
+  app.get('/api/clock', (_request, reply) => reply.send(s().clock.read()));
   const control = (path: string, change: (body: Record<string, unknown>) => unknown) => {
     app.post<{ Body: unknown }>(`/api/clock/${path}`, (request, reply) => {
       try {
@@ -135,16 +166,17 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
       }
     });
   };
-  control('run', () => clock.run());
-  control('pause', () => clock.pause());
-  control('rate', (body) => clock.setRate(typeof body.rate === 'number' ? body.rate : NaN));
-  control('time', (body) => clock.setTime(typeof body.gameTime === 'number' ? body.gameTime : NaN));
+  control('run', () => s().clock.run());
+  control('pause', () => s().clock.pause());
+  control('rate', (body) => s().clock.setRate(typeof body.rate === 'number' ? body.rate : NaN));
+  control('time', (body) => s().clock.setTime(typeof body.gameTime === 'number' ? body.gameTime : NaN));
   // Viewers hear of every change at once over a socket: the state on connecting, then each new state.
   void app.register(websocket);
   void app.register(async (scope) => {
     scope.get('/api/clock/stream', { websocket: true }, (socket) => {
-      socket.send(JSON.stringify(clock.read()));
-      const stop = clock.subscribe((state) => socket.send(JSON.stringify(state)));
+      s().track(socket);
+      socket.send(JSON.stringify(s().clock.read()));
+      const stop = s().clock.subscribe((state) => socket.send(JSON.stringify(state)));
       socket.on('close', stop);
     });
   });
@@ -152,8 +184,7 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   // ---- The avatar ---------------------------------------------------------------------
   // The avatar is never stepped: the server keeps its state and the viewer is sent that state,
   // a resting place or a trip, and works out the position itself as it does for residents.
-  const avatar = options.avatar ?? new AvatarKeeper();
-  const reportAvatar = (): AvatarReport => ({ avatar: avatar.read() ?? null });
+  const reportAvatar = (): AvatarReport => ({ avatar: s().avatar.read() ?? null });
   const NO_AVATAR = 'there is no avatar yet: spawn one first, with POST /api/avatar/spawn';
   app.get('/api/avatar', (_request, reply) => reply.send(reportAvatar()));
   const pointOf = (value: unknown): [number, number] | undefined =>
@@ -163,9 +194,9 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
     app.post<{ Body: unknown }>(`/api/avatar/${path}`, (request, reply) => {
       try {
         const body = typeof request.body === 'object' && request.body !== null ? (request.body as Record<string, unknown>) : {};
-        const result = change(body, clock.read().gameTime);
+        const result = change(body, s().clock.read().gameTime);
         if (typeof result === 'string') return send(reply, 400, result);
-        avatar.set(result);
+        s().avatar.set(result);
         return reply.send(reportAvatar());
       } catch (error) {
         // An action that makes no sense as things stand is refused, with the reason.
@@ -177,17 +208,17 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   /** An action that needs an avatar to act on, and the town it is in. */
   const actOn = (path: string, change: (state: AvatarState, view: CityView, body: Record<string, unknown>, time: number) => AvatarState | string) => {
     act(path, (body, time) => {
-      const state = avatar.read();
+      const state = s().avatar.read();
       if (!state) throw new AvatarError(NO_AVATAR);
-      return change(state, cities.get(briefs.get(state.settlementId) as SettlementBrief), body, time);
+      return change(state, s().cities.get(s().briefs.get(state.settlementId) as SettlementBrief), body, time);
     });
   };
   act('spawn', (body) => {
-    const brief = typeof body.settlementId === 'string' ? briefs.get(body.settlementId) : undefined;
+    const brief = typeof body.settlementId === 'string' ? s().briefs.get(body.settlementId) : undefined;
     if (!brief) return `spawning needs a settlementId that exists; "${String(body.settlementId)}" does not`;
     const point = pointOf(body.point);
     if (!point) return 'spawning needs a point: [x, y] in metres on the town map';
-    return spawnAvatar(cities.get(brief).avatarTown, point);
+    return spawnAvatar(s().cities.get(brief).avatarTown, point);
   });
   actOn('walk-to-point', (state, view, body, time) => {
     const point = pointOf(body.point);
@@ -201,11 +232,11 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   actOn('stop', (state, _view, _body, time) => stopAvatar(state, time));
   actOn('leave', (state, view, _body, time) => leaveBuilding(state, view.avatarTown, time));
   app.get<{ Querystring: Query }>('/api/avatar/perception', (request, reply) => {
-    const state = avatar.read();
+    const state = s().avatar.read();
     if (!state) return send(reply, 409, NO_AVATAR);
-    const time = numberOf(request.query, 'time', clock.read().gameTime);
+    const time = numberOf(request.query, 'time', s().clock.read().gameTime);
     if (typeof time === 'string') return send(reply, 400, time);
-    const view = cities.get(briefs.get(state.settlementId) as SettlementBrief);
+    const view = s().cities.get(s().briefs.get(state.settlementId) as SettlementBrief);
     const seen = perceive(state, view.life, pack.avatar.perceptionRadius, time);
     const { settlementId } = state;
     const body: AvatarPerception =
@@ -232,26 +263,27 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   // Viewers hear of avatar changes the way they hear of clock changes.
   void app.register(async (scope) => {
     scope.get('/api/avatar/stream', { websocket: true }, (socket) => {
+      s().track(socket);
       socket.send(JSON.stringify(reportAvatar()));
-      const stop = avatar.subscribe(() => socket.send(JSON.stringify(reportAvatar())));
+      const stop = s().avatar.subscribe(() => socket.send(JSON.stringify(reportAvatar())));
       socket.on('close', stop);
     });
   });
 
   const json = 'application/json; charset=utf-8';
-  app.get('/api/world', (_request, reply) => reply.type(json).send(summary));
-  app.get('/api/map', (_request, reply) => reply.type(json).send(geometry));
+  app.get('/api/world', (_request, reply) => reply.type(json).send(s().summary));
+  app.get('/api/map', (_request, reply) => reply.type(json).send(s().geometry));
   app.get('/api/pack', (_request, reply) => reply.type(json).send(labels));
-  app.get('/api/settlements', (_request, reply) => reply.type(json).send(settlements));
+  app.get('/api/settlements', (_request, reply) => reply.type(json).send(s().settlements));
   app.get<{ Params: { id: string } }>('/api/settlements/:id', (request, reply) => {
-    const brief = briefs.get(request.params.id);
+    const brief = s().briefs.get(request.params.id);
     if (!brief) return send(reply, 404, `no settlement has the ID "${request.params.id}"`);
     return reply.send(brief);
   });
 
   // Why visitors come here: the draw with its terms, worked out from the brief and the pack.
   app.get<{ Params: { id: string } }>('/api/settlements/:id/draw', (request, reply) => {
-    const brief = briefs.get(request.params.id);
+    const brief = s().briefs.get(request.params.id);
     if (!brief) return send(reply, 404, `no settlement has the ID "${request.params.id}"`);
     const quarter = pack.districts.kinds.find((kind) => kind.whenDraw !== undefined);
     const draw = drawOf(brief, pack);
@@ -268,11 +300,11 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   type CityRoute = { Params: { id: string; record?: string }; Querystring: Query };
   const city = (path: string, handle: (view: CityView, query: Query, record: string) => unknown | string) => {
     app.get<CityRoute>(`/api/settlements/:id/city${path}`, (request, reply) => {
-      const brief = briefs.get(request.params.id);
+      const brief = s().briefs.get(request.params.id);
       if (!brief) return send(reply, 404, `no settlement has the ID "${request.params.id}"`);
       const page = pageOf(request.query);
       if (typeof page === 'string') return send(reply, 400, page);
-      const result = handle(cities.get(brief), request.query, request.params.record ?? '');
+      const result = handle(s().cities.get(brief), request.query, request.params.record ?? '');
       if (result === undefined) return send(reply, 404, `${brief.id} has no record with the ID "${request.params.record}"`);
       return reply.send(result);
     });
@@ -290,26 +322,26 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   // Asked for by generator, it is that generator's layout of the same town, made for the asking and not kept:
   // a way to compare the two. Residents walk the pack's layout whatever is asked for here.
   app.get<{ Params: { id: string }; Querystring: Query }>('/api/settlements/:id/layout', (request, reply) => {
-    const brief = briefs.get(request.params.id);
+    const brief = s().briefs.get(request.params.id);
     if (!brief) return send(reply, 404, `no settlement has the ID "${request.params.id}"`);
     const { generator } = request.query;
-    if (generator === undefined) return reply.send(cities.get(brief).layout);
+    if (generator === undefined) return reply.send(s().cities.get(brief).layout);
     const wanted = LAYOUT_GENERATORS.find((name) => name === generator);
     if (wanted === undefined) return send(reply, 400, `generator must be one of ${LAYOUT_GENERATORS.join(', ')}; "${String(generator)}" is not`);
-    const view = cities.get(brief);
+    const view = s().cities.get(brief);
     // A layout made for comparing is sent unchecked: the staged generator does not yet keep every rule about
     // district ground in every town, and the town is worth seeing all the same. Nobody walks it.
     return reply.send(view.layout.summary.generator === wanted ? view.layout : generateLayout(view.city, brief, pack, { generator: wanted, check: false }));
   });
   app.get<{ Params: { id: string }; Querystring: Query }>('/api/settlements/:id/layout/path', (request, reply) => {
-    const brief = briefs.get(request.params.id);
+    const brief = s().briefs.get(request.params.id);
     if (!brief) return send(reply, 404, `no settlement has the ID "${request.params.id}"`);
     const { from, to } = request.query;
     if (typeof from !== 'string' || typeof to !== 'string' || from === '' || to === '') {
       return send(reply, 400, 'a path needs two lots: from and to');
     }
     try {
-      return reply.send(cities.get(brief).path(from, to));
+      return reply.send(s().cities.get(brief).path(from, to));
     } catch (error) {
       if (error instanceof LayoutPathError) return send(reply, 404, `${brief.id}: ${error.message}`);
       throw error;
@@ -321,10 +353,10 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   type LifeRoute = { Params: { id: string; record?: string }; Querystring: Query };
   const life = (path: string, handle: (view: CityView, query: Query, record: string) => unknown) => {
     app.get<LifeRoute>(`/api/settlements/:id/life${path}`, (request, reply) => {
-      const brief = briefs.get(request.params.id);
+      const brief = s().briefs.get(request.params.id);
       if (!brief) return send(reply, 404, `no settlement has the ID "${request.params.id}"`);
       try {
-        const result = handle(cities.get(brief), request.query, request.params.record ?? '');
+        const result = handle(s().cities.get(brief), request.query, request.params.record ?? '');
         return typeof result === 'string' ? send(reply, 400, result) : reply.send(result);
       } catch (error) {
         if (error instanceof LifeError) return send(reply, 404, `${brief.id}: ${error.message}`);
@@ -332,7 +364,7 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
       }
     });
   };
-  const timeOf = (query: Query) => numberOf(query, 'time', clock.read().gameTime);
+  const timeOf = (query: Query) => numberOf(query, 'time', s().clock.read().gameTime);
   const round = (value: number) => Math.round(value * 10) / 10;
 
   life('/trips', (view, query): TripsWindow | string => {
@@ -362,11 +394,11 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
     return { from, to, trips, outside };
   });
   life('/summary', (view, query) => {
-    const day = numberOf(query, 'day', dayOf(clock.read().gameTime));
+    const day = numberOf(query, 'day', dayOf(s().clock.read().gameTime));
     return typeof day === 'string' ? day : Number.isInteger(day) ? view.life.daySummary(day) : 'day must be a whole number';
   });
   life('/people/:record/plan', (view, query, record): PersonPlan | string => {
-    const day = numberOf(query, 'day', dayOf(clock.read().gameTime));
+    const day = numberOf(query, 'day', dayOf(s().clock.read().gameTime));
     if (typeof day === 'string' || !Number.isInteger(day)) return 'day must be a whole number';
     const plan = view.life.plan(record, day);
     const named = plan.activities.flatMap((activity) => (activity.kind === 'travel' ? [activity.fromBuildingId, activity.toBuildingId] : activity.kind === 'street' ? [] : [activity.buildingId]));
@@ -387,7 +419,7 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
   });
   // Outsiders: who is in town on a day, and one of them at a moment.
   life('/outsiders', (view, query): OutsidersToday | string => {
-    const day = numberOf(query, 'day', dayOf(clock.read().gameTime));
+    const day = numberOf(query, 'day', dayOf(s().clock.read().gameTime));
     return typeof day === 'string' || !Number.isInteger(day) ? 'day must be a whole number' : view.outsidersOn(day);
   });
   life('/outsiders/:record', (view, query, record): OutsiderDetail | string => {
@@ -403,6 +435,98 @@ export function buildApp(world: World, report: ImportReport, pack: SettingPack, 
     const household = view.householdRecord(record);
     if (!household) throw new LifeError(`there is no household with the ID "${record}"`);
     return { time, householdId: record, members: household.memberIds.map((id) => view.life.whereabouts(id, time)) };
+  });
+
+  // ---- The library -------------------------------------------------------------------------
+  // Which world is open, for everyone, and the worlds there are. A server serving one file answers 409 to all but
+  // the stream.
+  void app.register(async (scope) => {
+    scope.get('/api/session/stream', { websocket: true }, (socket) => {
+      socket.send(JSON.stringify(host.event()));
+      const stop = host.subscribe((event) => socket.send(JSON.stringify(event)));
+      socket.on('close', stop);
+    });
+  });
+  app.get('/api/session', (_request, reply) => reply.send(host.event()));
+  /** A library route: its handler's answer, or the library's refusal with its status. */
+  const library = <P extends Record<string, string>>(method: 'GET' | 'POST' | 'DELETE', path: string, handle: (params: P, body: unknown, query: Query) => unknown, status = 200) => {
+    app.route<{ Params: P; Body: unknown; Querystring: Query }>({
+      method,
+      url: path,
+      handler: async (request, reply) => {
+        try {
+          const answer = await handle(request.params as P, request.body, request.query);
+          return reply.code(status).type(json).send(typeof answer === 'string' ? answer : JSON.stringify(answer));
+        } catch (error) {
+          if (error instanceof LibraryError) return send(reply, error.status, error.message);
+          if (error instanceof WorldOptionsError || error instanceof EditError) return send(reply, 400, error.message);
+          if (error instanceof AfmgImportError) return send(reply, 400, `the file is not an AFMG export the importer can read: ${error.message}`);
+          throw error;
+        }
+      },
+    });
+  };
+  const list = (trash: boolean): WorldList => ({ worlds: host.requireLibrary().list({ trash }), openId: host.current()?.worldId ?? null });
+  library('GET', '/api/worlds', () => list(false));
+  library<{ id: string }>('GET', '/api/worlds/:id', ({ id }) => host.requireLibrary().describe(id));
+  library<{ id: string }>('POST', '/api/worlds/:id/open', ({ id }) => {
+    host.open(id);
+    return host.event();
+  });
+  library('POST', '/api/worlds/close', () => {
+    host.close();
+    return host.event();
+  });
+  library<{ id: string }>('POST', '/api/worlds/:id/copy', ({ id }, body) => {
+    const copyId = host.copy(id);
+    // A name for the copy is an edit of it, as every change to a world is.
+    const name = typeof body === 'object' && body !== null ? (body as { name?: unknown }).name : undefined;
+    if (name !== undefined) host.edit(copyId, { kind: 'world-info', name }, new Date().toISOString());
+    return host.requireLibrary().describe(copyId);
+  });
+  // ---- Edits: every change to a kept world -------------------------------------------------
+  library<{ id: string }>('POST', '/api/worlds/:id/edits', ({ id }, body) => {
+    host.edit(id, body, new Date().toISOString());
+    return host.requireLibrary().describe(id);
+  });
+  library<{ id: string }>('GET', '/api/worlds/:id/edits', ({ id }, _body, query) => {
+    const page = pageOf(query);
+    if (typeof page === 'string') throw new LibraryError(page);
+    return host.editLog(id, page);
+  });
+  library<{ id: string }>('GET', '/api/worlds/:id/names', ({ id }) => host.names(id));
+  library<{ id: string }>('DELETE', '/api/worlds/:id', ({ id }) => {
+    host.trash(id);
+    return list(false);
+  });
+  library('POST', '/api/worlds/import', (_params, body) => {
+    const { world, report } = importAfmg(body);
+    const id = host.requireLibrary().create(world, report, { kind: 'imported', file: 'an upload' });
+    return { world: host.requireLibrary().describe(id), report };
+  });
+  // ---- Drafts: worlds being made, one at a time ---------------------------------------------
+  library('GET', '/api/worldgen/options', () => drafts.options());
+  // A fresh seed for the form's dice, made as a new world's seed is made when none is given.
+  library('GET', '/api/worldgen/seed', () => ({ seed: makeSeed() }));
+  library('POST', '/api/drafts', (_params, body) => drafts.start(body ?? {}), 202);
+  library('GET', '/api/drafts/current', () => drafts.current());
+  library<{ id: string }>('GET', '/api/drafts/:id/map', ({ id }) => drafts.map(id));
+  library<{ id: string }>('GET', '/api/drafts/:id/summary', ({ id }) => drafts.summary(id));
+  library<{ id: string }>('POST', '/api/drafts/:id/keep', ({ id }, body) => drafts.keep(id, body));
+  library<{ id: string }>('DELETE', '/api/drafts/:id', ({ id }) => {
+    drafts.discard(id);
+    return {};
+  });
+
+  library('GET', '/api/trash', () => list(true));
+  library<{ id: string }>('POST', '/api/trash/:id/restore', ({ id }) => host.requireLibrary().describe(host.requireLibrary().restore(id)));
+  library<{ id: string }>('DELETE', '/api/trash/:id', ({ id }) => {
+    host.requireLibrary().purge(id);
+    return list(true);
+  });
+  library('DELETE', '/api/trash', () => {
+    host.requireLibrary().emptyTrash();
+    return list(true);
   });
 
   app.setNotFoundHandler((request, reply) => send(reply, 404, `nothing is served at ${request.method} ${request.url}`));

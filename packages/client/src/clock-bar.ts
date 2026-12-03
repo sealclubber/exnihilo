@@ -19,6 +19,8 @@ export interface ClockBarHandlers {
 
 export interface ClockBar {
   element: HTMLElement;
+  /** Stops the face's timer. */
+  destroy(): void;
   /** Gives the calendar, once the pack's names are known. */
   setCalendar(calendar: Calendar): void;
   /** Brings the buttons into line with the clock's state. */
@@ -87,7 +89,7 @@ export function createClockBar(sync: ClockSync, handlers: ClockBarHandlers): Clo
   }
 
   // The time shown moves with the clock; a few updates a second is plenty for a display in minutes.
-  setInterval(() => {
+  const ticking = setInterval(() => {
     const now = sync.now();
     if (now === undefined || !calendar) return;
     const shown = clockFace(now, calendar);
@@ -98,6 +100,9 @@ export function createClockBar(sync: ClockSync, handlers: ClockBarHandlers): Clo
 
   return {
     element,
+    destroy() {
+      clearInterval(ticking);
+    },
     setCalendar(next) {
       calendar = next;
     },

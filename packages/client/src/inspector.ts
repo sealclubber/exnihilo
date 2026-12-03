@@ -73,6 +73,8 @@ const FILTER_OF: Partial<Record<BarSection['key'], keyof HouseholdFilters>> = {
 export interface Inspector {
   open(settlementId: string): Promise<void>;
   close(): void;
+  /** Stops its streams, timers and listeners, for when the world view is taken down. */
+  destroy(): void;
 }
 
 export function createInspector(root: HTMLElement, onClose: () => void): Inspector {
@@ -120,7 +122,7 @@ export function createInspector(root: HTMLElement, onClose: () => void): Inspect
     perceive();
     loadInTown();
   };
-  watchClock(heard);
+  const stopClock = watchClock(heard);
   void fetchClock().then(heard, () => undefined);
   void fetchPackLabels().then((known) => clockBar.setCalendar(known.calendar), () => undefined);
   /** The game time now, in whole seconds, for asking the server about this moment. */
@@ -236,9 +238,9 @@ export function createInspector(root: HTMLElement, onClose: () => void): Inspect
     showAvatar();
     perceive();
   }
-  watchAvatar((report) => heardAvatar(report.avatar ?? undefined));
+  const stopAvatar = watchAvatar((report) => heardAvatar(report.avatar ?? undefined));
   void fetchAvatar().then((report) => heardAvatar(report.avatar ?? undefined), () => undefined);
-  setInterval(perceive, PERCEIVE_EVERY);
+  const perceiveTimer = setInterval(perceive, PERCEIVE_EVERY);
   // The legend and the day's outsiders stand one above the other at the map's left; who is around, at its right.
   mapBox.append(h('div', { class: 'over-map-stack' }, legendPane.element, inTownPane.element), aroundPane.element);
   /** A moment in words, for saying when an answer was true. */
@@ -846,6 +848,15 @@ export function createInspector(root: HTMLElement, onClose: () => void): Inspect
     close() {
       settlementId = '';
       root.hidden = true;
+    },
+    destroy() {
+      settlementId = '';
+      stopClock();
+      stopAvatar();
+      clearInterval(perceiveTimer);
+      clearTimeout(searchTimer);
+      clockBar.destroy();
+      townMap.destroy();
     },
   };
 }
