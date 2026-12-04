@@ -2,14 +2,12 @@
 
 Dec 4, 2026
 
-## Where it stopped
+## Where it ended
 
-**Steps 1 to 3 are done. Step 4, checking by hand, was not started, because a stop condition was met.**
-
-The stop condition: "a town of a generated world breaks a layout invariant". It is met, but the rebase did not
-cause it. The town generator already broke towns of 1.159 worlds the same way, at nearly the same rate. Phase
-7B's test lays out only five towns of one world, so it never saw this. Whether to go on is your decision; see
-"Decisions for you" at the end.
+**All five steps are done.** The work stopped once, after step 3, on the stop condition "a town of a generated
+world breaks a layout invariant". The rebase had not caused it: the town generator broke towns of 1.159 worlds
+the same way, at nearly the same rate, and phase 7B's test laid out only five towns of one world. The 11 towns
+were then fixed (see "Fixed afterwards"), and step 4 was done.
 
 | Step | Commit | What |
 | --- | --- | --- |
@@ -17,6 +15,8 @@ cause it. The town generator already broke towns of 1.159 worlds the same way, a
 | (fix) | `a2dde9b` | AFMG's `data/` folder committed. It had never been committed, since phase 7A; see below. |
 | 2. Importer | `27a4d49` | Name bases read in either shape. A culture's name base carries its ID. |
 | 3. Tests | `ba308ec` | The tests on 1.161, plus two wrapper fixes they found. |
+| (fix) | `51f7671` | The layouts of the 11 broken towns. `LAYOUT_VERSION` 14. |
+| 4. By hand | this commit | A world from the form, kept, opened, and its largest town entered. |
 
 **Checks:**
 - `npm run check` exited 1 on one test: the Badanos day-plan cost test in `life.test.ts`. That test already failed under load in phase 7B, and a town sweep was running beside it. Run alone it passes (47 of 47).
@@ -244,19 +244,27 @@ versions were run back to back, twice at 100,000 points.
 - **The bundle,** `dist/afmg.mjs`, grew from 2.75 MB to 4.32 MB. The 80 name bases are most of the growth.
 - **The vendored source** grew from 1,432 files (7A's count) to 1,544 (28 MB).
 
-## Not done
+## Step 4, by hand
 
-- **Step 4, by hand:** making a 10,000-point world from the form, opening it and entering its largest town. It was not started, because of the stop condition.
-  - The parts it covers are tested: `app.e2e.ts` makes a world from the form, keeps it and opens it on 1.161, and the viewer tests pass.
-  - Whether the largest town of that world can be entered is not known.
-- **The branch is not pushed.**
+Through the app as `npm start` serves it (a library of its own, so as not to touch the real one), driven with
+Playwright:
+
+- The form with every field left random but the size, 10,000 points. The draft was made in 1.2 s (1.9 s as the
+  browser saw it): seed 567748353, `Low Island`, 4,795 cells, 198 rivers, 739 settlements, 18 states, 2 import
+  warnings. The preview drew the map with its states, rivers and towns.
+- Kept as "Step Four", it opened at once on the world map.
+- Its largest town, Bocalba (`settlement-7`, 80,543 residents in 20,292 households, 14,818 buildings, 57
+  districts, 8 gates in the wall, a plaza), was entered in 40 s, its residents walking (196 walking, 276 outside
+  at midnight).
+- The browser logged no error.
+
+`npm run check`, after the fixes, exited 1 on the Badanos day-plan cost test alone (8.9 yardsticks in the full
+run; it passes run alone, 47 of 47, and failed the same way in phase 7B). Every other test passed: 1,202, and 1
+skipped.
 
 ## Decisions for you
 
 1. **The town breakages.** Fixed; see "Fixed afterwards" above. They came from the town generator, not from AFMG.
-   - Either go on with 7C as it stands, and treat them as a separate piece of work;
-   - or fix them before 7C is called done.
-   - Which they are: lots on the wall, entrances away from their street, one segment off its junction, villages on sea routes with no landing, and one gatehouse with no ground.
 2. **The unlisted tags: not to be fixed.** AFMG's economy is to be dropped, along with its way of making towns;
    towns will come from an algorithm and generated history. The pack is not to gain entries for these tags. Until
    then, a town carrying one cannot be entered.
