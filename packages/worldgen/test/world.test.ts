@@ -1,18 +1,15 @@
 /**
- * Phase 7A, steps 2 and 3, and the wrapper's own promises: AFMG's export built in memory differs from
- * `fixtures/afmg/lomia.json` only where it may, and `createWorld` gives the world the importer makes of the
- * fixture. Two runs give the same world, one world does not leak into the next, `Math.random` is put back,
- * and overlapping calls wait their turn.
+ * Phase 7A, steps 2 and 3, and the wrapper's own promises: AFMG's export is built in memory with the sections of
+ * AFMG's own, and `createWorld` gives the world the importer makes of that export. Two runs give the same world,
+ * one world does not leak into the next, `Math.random` is put back, and overlapping calls wait their turn.
  *
- * The fixture was exported from AFMG 1.158.0 and the pin is 1.159.0. What differs is the export's metadata, the
- * coats of arms, AFMG's history layer (wars, regiments, battle markers, zones, journeys) and the exporter's
- * interface preferences; none of it is wanted (`FINDINGS-7A.md`). Of all that, the importer reads only the
- * version and each state's wars.
+ * Up to phase 7B the export was held against `fixtures/afmg/lomia.json`, field by field. Since the pin moved to
+ * AFMG 1.161 (phase 7C) Lomia's options make different towns, so that comparison is in `lomia-options.test.ts`,
+ * as counts.
  */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { importAfmg } from '@worldsim/core';
-import { differences } from '../src/compare.ts';
 import { loadGenerator } from '../src/generator.ts';
 import { createWorld, generateExport } from '../src/index.ts';
 
@@ -20,20 +17,6 @@ const text = readFileSync(new URL('../../../fixtures/afmg/lomia.json', import.me
 const lomia = JSON.parse(text);
 const lomiaOptions = { map: lomia.settings.options.map, generation: lomia.settings.options.generation };
 const smallWorld = { map: { seed: '7', graph: { points: 2000 } }, generation: { template: 'archipelago' } };
-
-/** The paths, list positions folded, where the generated export may differ from the fixture. */
-const MAY_DIFFER = [
-  /^\.info\.(exportedAt|mapId|version)$/,
-  /\.coa\b/,
-  /^\.pack\.events\b/,
-  /^\.pack\.states\[\]\.campaigns\b/,
-  /^\.pack\.states\[\]\.diplomacy \(only in the second\)$/,
-  /^\.pack\.states\[\]\.military\b/,
-  /^\.pack\.markers\[\]\.note$/,
-  /^\.pack\.zones\b/,
-  /^\.pack\.journeys\b/,
-  /^\.settings\.options\.app\b/,
-];
 
 /** An export with what changes from run to run taken out: when it was exported, and a clock-made id. */
 const steady = (exported: any) => {
@@ -48,31 +31,23 @@ beforeAll(async () => {
 });
 
 describe('the export built in memory (step 2)', () => {
-  it("differs from Lomia's only in metadata, coats of arms, the history layer and interface preferences", () => {
-    const found = differences(exported, lomia);
-    const unexpected = [...found].filter(([path]) => !MAY_DIFFER.some((pattern) => pattern.test(path)));
-    expect(unexpected).toEqual([]);
-    // The terrain, the towns and the states themselves are among what is equal.
-    for (const part of ['.grid', '.pack.cells', '.pack.vertices', '.pack.features', '.pack.rivers', '.pack.routes', '.nameBases']) {
-      expect([...found.keys()].filter((path) => path.startsWith(part))).toEqual([]);
-    }
+  it("has the sections of AFMG's export, and every name base, whatever was made before", () => {
+    expect(Object.keys(exported)).toEqual(Object.keys(lomia));
+    expect(exported.info.version).toBe('1.161.0');
+    // AFMG's app loads every base before it generates (`app/lifecycle.ts`), and so does the wrapper.
+    expect(exported.nameBases).toHaveLength(80);
+    const used = new Set(exported.pack.cultures.map((culture: { base: string }) => culture.base));
+    expect([...used].every((id) => exported.nameBases.some((base: { id: string }) => base.id === id))).toBe(true);
   });
 });
 
 describe('createWorld (step 3)', () => {
-  it("gives the world imported from Lomia's export, but for the AFMG version and the states' wars", async () => {
+  it('gives the world the importer makes of the export', async () => {
     const made = await createWorld(lomiaOptions);
-    const fixture = importAfmg(JSON.parse(text)).world;
-    expect(made.info.source.version).toBe('1.159.0');
-    expect(fixture.info.source.version).toBe('1.158.0');
-    // AFMG 1.159 keeps wars in `pack.events`, which the importer does not read.
+    expect(made).toEqual(importAfmg(structuredClone(exported)).world);
+    expect(made.info.source.version).toBe('1.161.0');
+    // AFMG keeps wars in `pack.events`, which the importer does not read.
     expect(made.states.every((state) => state.wars.length === 0)).toBe(true);
-    const without = (world: typeof made) => ({
-      ...world,
-      info: { ...world.info, source: { ...world.info.source, version: '' } },
-      states: world.states.map((state) => ({ ...state, wars: [] })),
-    });
-    expect(without(made)).toEqual(without(fixture));
   });
 });
 

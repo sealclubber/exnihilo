@@ -91,12 +91,28 @@ async function run(given: PartialOptions, { roll = false }: Settings): Promise<G
     // AFMG never finishes with no points at all.
     const points = (g.options as { map: { graph: { points?: unknown } } }).map.graph?.points;
     if (typeof points === 'number' && points <= 0) throw new Error(`AFMG options: map.graph.points must be above 0, but is ${points}`);
-    // 5. The whole pipeline.
+    // 5. Every name base, as AFMG's `regenerateMap` (`app/lifecycle.ts`) loads them before generating. The pipeline
+    // loads only those the map uses, but the catalog keeps whatever any world loaded, and the export lists what is
+    // loaded: without this, an export would list the bases of every world made before it in this process.
+    const { NameBases } = await import('@/model/society/names/name-bases');
+    await NameBases.loadAll();
+    // 6. The whole pipeline.
     await GenerationPipeline.run({});
-    // 6. What it made, and the same as AFMG's export, built while the generator's globals are still this world's.
+    // 6a. From AFMG 1.160 the pipeline names the map and its era (`model/story/lore.ts`), after the options are set,
+    // keeping them only where a user pinned them, and pins are ignored here. A name or an era given is kept, as a
+    // pinned one is in AFMG. The step works out both either way, in a random stream of its own, so nothing else moves.
+    const lore = (given.map as { lore?: { name?: unknown; calendar?: { era?: unknown; eraShort?: unknown } } } | undefined)?.lore;
+    if (lore?.name !== undefined || lore?.calendar?.era !== undefined) {
+      const { Lore } = await import('@/model/story/lore');
+      if (typeof lore.name === 'string') Lore.rename(lore.name);
+      const era = lore.calendar?.era;
+      const eraShort = lore.calendar?.eraShort;
+      if (typeof era === 'string') Lore.setEra(era, typeof eraShort === 'string' ? eraShort : undefined);
+    }
+    // 7. What it made, and the same as AFMG's export, built while the generator's globals are still this world's.
     return { grid: g.grid, pack: g.pack, options: g.options, json: await fullDataJson() };
   } finally {
-    // 7. The seeded generator must not outlive the call.
+    // 8. The seeded generator must not outlive the call.
     Math.random = original;
   }
 }

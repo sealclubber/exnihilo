@@ -155,7 +155,7 @@ bundle (`packages/worldgen/dist/afmg.mjs`, built, not committed).
 AFMG's history layer (wars, regiments, zones, journeys) and coats of arms are
 made but not read: the importer reads the terrain, the settlements, the
 states, provinces, cultures, religions, rivers and routes. A state of a world
-made this way has no wars, as AFMG 1.159 keeps them where the importer does
+made this way has no wars, as AFMG (1.159 and later) keeps them where the importer does
 not look.
 
 ## Start the server
