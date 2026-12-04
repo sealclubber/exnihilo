@@ -1,12 +1,6 @@
 import { type D3ZoomEvent, interpolateZoom, select, type ZoomView, zoom, zoomIdentity, zoomTransform } from "d3";
 import { Layers } from "@/renderers/layers";
-import {
-  regimentScale,
-  setViewportTransform,
-  viewport,
-  ZOOMED_LAYERS,
-  zoomFontSize
-} from "@/renderers/viewport/viewport";
+import { setViewportTransform, viewport, ZOOMED_LAYERS, zoomFontSize } from "@/renderers/viewport/viewport";
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
@@ -110,9 +104,10 @@ export function redrawTracedImage(): void {
 /** The zoomed layers' sizes follow the zoom; per frame or once it settles, as the viewport redraw does */
 function applyZoomSizes(): void {
   for (const layer of ZOOMED_LAYERS) {
-    findEl(layer)?.setAttribute("font-size", `${zoomFontSize(layer, viewport.scale)}px`);
+    Layers.get(layer)
+      .find()
+      ?.setAttribute("font-size", `${zoomFontSize(layer, viewport.scale)}px`);
   }
-  findEl("viewbox")?.style.setProperty("--regiment-scale", String(regimentScale(viewport.scale))); // regiments and their rotation control
 }
 
 const FEATURE_MASKS = "mask#land, mask#water";
@@ -141,7 +136,8 @@ export function restoreFeatureMaskBounds(root: ParentNode): void {
   }
 }
 
-const CONTROL_CONTAINERS = "#ruler, #debug, #regimentBase, #journeyOverlay";
+const CONTROL_CONTAINERS =
+  '[data-layer="rulers"], [data-layer="debug"], #regimentBase, #rotationControl, #journeyOverlay';
 let controlsRule: CSSStyleRule | null = null;
 
 /** Handles keep screen size: `--px` is a screen pixel in map units; a rule restyles only them */
@@ -159,7 +155,7 @@ export function invokeActiveZooming(): void {
   ViewportLayers.renderNow();
 
   if (!options.app.mode && options.app.performance.stateHalos) {
-    const statesHalo = select("#statesHalo");
+    const statesHalo = select(Layers.get("states").find(document, "statesHalo"));
     const desired = styles.states.groups.statesHalo.attrs["stroke-width"] ?? 0;
     const haloSize = rn(desired / viewport.scale ** 0.8, 2);
     statesHalo.attr("stroke-width", haloSize).style("display", haloSize > 0.1 ? "block" : "none");

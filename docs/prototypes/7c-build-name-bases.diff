@@ -1,0 +1,37 @@
+diff --git a/packages/worldgen/scripts/build.ts b/packages/worldgen/scripts/build.ts
+index d44687c..aa12cbd 100644
+--- a/packages/worldgen/scripts/build.ts
++++ b/packages/worldgen/scripts/build.ts
+@@ -9,7 +9,7 @@
+  *
+  * Usage: node packages/worldgen/scripts/build.ts   (or `npm run build -w @worldsim/worldgen`)
+  */
+-import { readFileSync } from 'node:fs';
++import { readdirSync, readFileSync } from 'node:fs';
+ import { fileURLToPath } from 'node:url';
+ import { build } from 'esbuild';
+ 
+@@ -34,6 +34,23 @@ export async function buildBundle(): Promise<string> {
+     define: { 'import.meta.glob': 'globStub', AFMG_VERSION: JSON.stringify(afmgVersion()) },
+     banner: { js: 'const globStub = () => ({});' },
+     plugins: [
++      {
++        // AFMG loads its name bases with Vite's `import.meta.glob`. The bundle has no Vite, so the call in
++        // `data/name-bases/index.ts` is replaced, as the file is read, by the map of loaders Vite would have made.
++        // The vendored file itself is not edited.
++        name: 'name-bases',
++        setup(builder) {
++          builder.onLoad({ filter: /[\\/]data[\\/]name-bases[\\/]index\.ts$/ }, (args) => {
++            const folder = args.path.replace(/index\.ts$/, '');
++            const files = readdirSync(folder).filter((file) => file.endsWith('.ts') && file !== 'index.ts' && !file.endsWith('.test.ts')).sort();
++            const loaders = `{ ${files.map((file) => `${JSON.stringify(`./${file}`)}: () => import(${JSON.stringify(`./${file}`)})`).join(', ')} }`;
++            const source = readFileSync(args.path, 'utf8');
++            const call = /import\.meta\.glob<BaseModule>\(\[[^\]]*\]\)/;
++            if (!call.test(source)) throw new Error('packages/worldgen: data/name-bases/index.ts no longer loads its bases with import.meta.glob; see scripts/build.ts');
++            return { contents: source.replace(call, loaders), loader: 'ts' };
++          });
++        },
++      },
+       {
+         name: 'headless-dialog',
+         setup(builder) {

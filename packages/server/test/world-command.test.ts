@@ -30,7 +30,7 @@ describe('the world command', () => {
     const { report, options } = await createWorldFile(saved.options, { file: path });
     expect(options).toMatchObject(saved.options);
     expect(report.counts.settlements).toBe(saved.fingerprint.burgs);
-    expect(report.source.version).toBe('1.159.0');
+    expect(report.source.version).toBe('1.161.0');
     const store = new WorldStore(path);
     const world = store.loadWorld();
     expect(world.info.name).not.toBe('Lomia');

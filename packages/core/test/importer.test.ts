@@ -465,3 +465,51 @@ describe('an export the importer cannot rely on', () => {
     expect(() => importAfmg({})).toThrow(/info/);
   });
 });
+
+describe('name bases as AFMG 1.160 and later export them', () => {
+  /** Lomia with its bases rewritten in the new shape: an ID each, a length range and place names, and cultures naming their base by ID. */
+  const newShape = () => {
+    const source = loadLomia();
+    const idOf = (base: any) => base.name.toLowerCase().replace(/[^a-z]+/g, '-');
+    const byNumber = new Map<number, string>(source.nameBases.map((base: any) => [base.i, idOf(base)]));
+    source.nameBases = source.nameBases.map((base: any) => ({
+      id: idOf(base),
+      name: base.name,
+      description: 'rewritten for the test',
+      length: [base.min, base.max],
+      places: { names: base.b.split(',') },
+      rules: [],
+    }));
+    for (const culture of source.pack.cultures) culture.base = byNumber.get(culture.base);
+    source.info.version = '1.161.0';
+    return source;
+  };
+
+  it("carries a culture's base by its ID, with the same sample and lengths, and invents nothing", () => {
+    const { world: rewritten, report: rewrittenReport } = importAfmg(newShape());
+    const vengrian = rewritten.cultures.find((entry) => entry.id === 'culture-8')!;
+    const before = world.cultures.find((entry) => entry.id === 'culture-8')!;
+    expect(vengrian.nameBase).toEqual({
+      id: 'hungarian',
+      name: 'Hungarian',
+      minLength: before.nameBase.minLength,
+      maxLength: before.nameBase.maxLength,
+      sampleNames: before.nameBase.sampleNames,
+    });
+    expect(WorldSchema.safeParse(rewritten).success).toBe(true);
+    expect(rewrittenReport.warnings.some((warning) => warning.code === 'unverified-version')).toBe(false);
+    // Nothing else in the world changes with the shape of its bases.
+    const withoutBases = (each: World) => JSON.stringify({ ...each, info: undefined, cultures: undefined, settlements: each.settlements.map((entry) => ({ ...entry, culture: entry.culture.id })) });
+    expect(withoutBases(rewritten)).toBe(withoutBases(world));
+  });
+
+  it('keeps no ID for an old export', () => {
+    expect(world.cultures.every((culture) => culture.nameBase.id === undefined && culture.nameBase.multiWordRate !== undefined)).toBe(true);
+  });
+
+  it('fails naming the culture whose base is not in the export', () => {
+    const source = newShape();
+    source.pack.cultures[8].base = 'klingon';
+    expect(() => importAfmg(source)).toThrow(/culture 8.*base.*"klingon"/);
+  });
+});

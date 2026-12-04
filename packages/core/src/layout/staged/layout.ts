@@ -8,7 +8,7 @@ import { type SettingPack, footprintCoverageOf, placeFlagsOf } from '../../pack/
 import type { Point, SettlementBrief } from '../../schema.ts';
 import { interiorPoint } from '../cutting.ts';
 import { boxOf, distance, polygonsOverlap, sharedBoundaryLength, distancePolygonToPolyline, distanceToPolygonEdge, piecesCross, pointInPolygon, strictlyInside, polylineLength, slicePolyline, polygonArea, polygonCentroid, projectOnPolyline, SpatialIndex } from '../geometry.ts';
-import { checkLayout } from '../invariants.ts';
+import { VERGE, checkLayout } from '../invariants.ts';
 import { ringShare } from '../measure.ts';
 import { type BridgeLink, type Courtyard, type DistrictArea, type Exit, type Gate, type Junction, LAYOUT_VERSION, type Layout, type Lot, type Segment, type Wall as WallRecord } from '../records.ts';
 import { builtInChecks } from './checks.ts';
@@ -48,6 +48,8 @@ const POCKET = 2;
 const JOIN_WITHIN = 400;
 /** How near a bridge's head no joining lane begins or ends, in metres. */
 const HEAD_CLEAR = 3;
+/** How many joins from a pocket to every way of the town are tried, nearest first, when none to the nearest place is clear. */
+const MORE_JOIN_TRIES = 400;
 /** A house's way is looked for at its front; if none lies within this many metres, at its other sides. */
 const FRONT_WITHIN = 11;
 
@@ -150,35 +152,54 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
       way.points = [...slicePolyline(way.points, 0, along).slice(0, -1), point];
       return node;
     };
-    for (const { u, edge, along, point, away } of pairs.slice(0, 40)) {
-      if (away > JOIN_WITHIN) break;
-      if ([...net.bridgeHeads.values()].some((head) => distance(head, point) < HEAD_CLEAR)) continue;
-      const [from, to] = [(net.nodes[u] as NetNode).point, point];
-      let clear = true;
-      for (let step = 0; step <= Math.ceil(away / 2) && clear; step++) {
-        const point: Point = [from[0] + ((to[0] - from[0]) * step) / Math.ceil(away / 2), from[1] + ((to[1] - from[1]) * step) / Math.ceil(away / 2)];
-        if ((plan.river && plan.river.gap(point) < laneWidth) || (plan.coast && plan.coast.gap(point) < laneWidth)) clear = false;
+    // Each junction of the pocket to the nearest place on the town's ways first. Where every one of those is across
+    // water, as where the pocket lies in a river's bend, each junction to every way of the town, nearest first: the
+    // nearest place across the water is passed over for one on the pocket's own bank.
+    const everyPair = () =>
+      own.flatMap((u) => {
+        const from = (net.nodes[u] as NetNode).point;
+        return net.edges.flatMap((edge, at) => {
+          if (edge.kind === 'bridge' || found.of[edge.from] !== largest) return [];
+          const hit = projectOnPolyline(edge.points, from);
+          return [{ u, edge: at, along: hit.along, point: hit.point, away: hit.distance }];
+        });
+      }).sort((a, b) => a.away - b.away || a.u - b.u || a.edge - b.edge);
+    let joined = false;
+    for (const [tries, list] of [[40, () => pairs], [MORE_JOIN_TRIES, everyPair]] as const) {
+      if (joined) break;
+      for (const { u, edge, along, point, away } of list().slice(0, tries)) {
+        if (away > JOIN_WITHIN) break;
+        if ([...net.bridgeHeads.values()].some((head) => distance(head, point) < HEAD_CLEAR)) continue;
+        const [from, to] = [(net.nodes[u] as NetNode).point, point];
+        let clear = true;
+        for (let step = 0; step <= Math.ceil(away / 2) && clear; step++) {
+          const point: Point = [from[0] + ((to[0] - from[0]) * step) / Math.ceil(away / 2), from[1] + ((to[1] - from[1]) * step) / Math.ceil(away / 2)];
+          if ((plan.river && plan.river.gap(point) < laneWidth) || (plan.coast && plan.coast.gap(point) < laneWidth)) clear = false;
+        }
+        for (const outline of solid.near(boxOf([from, to], laneWidth))) if (distancePolygonToPolyline(outline, [from, to]) < laneWidth / 2 + 0.05) clear = false;
+        if (!clear) continue;
+        const v = -1;
+        const hits = ringLines.flatMap((line) => line.flatMap((point, at) => (at > 0 ? [meetOf(from, to, line[at - 1] as Point, point)] : [])).filter((hit): hit is Point => hit !== undefined));
+        if (hits.length > 1) continue;
+        const add = (a: number, b: number, points: Point[]) => {
+          (beside[a] as number[]).push(net.edges.length);
+          (beside[b] as number[]).push(net.edges.length);
+          net.edges.push({ from: a, to: b, points, kind: 'lane', width: laneWidth });
+        };
+        void v;
+        const target = nodeAt(edge, along, point);
+        // Within 0.3 m of a way's end the join is made at that end's junction, so the lane ends where it stands.
+        const end = (net.nodes[target] as NetNode).point;
+        if (hits.length === 1) {
+          const gate = net.nodes.length;
+          net.nodes.push({ point: hits[0] as Point, kind: 'gate', arterial: false });
+          beside.push([]);
+          add(u, gate, [from, hits[0] as Point]);
+          add(gate, target, [hits[0] as Point, end]);
+        } else add(u, target, [from, end]);
+        joined = true;
+        break;
       }
-      for (const outline of solid.near(boxOf([from, to], laneWidth))) if (distancePolygonToPolyline(outline, [from, to]) < laneWidth / 2 + 0.05) clear = false;
-      if (!clear) continue;
-      const v = -1;
-      const hits = ringLines.flatMap((line) => line.flatMap((point, at) => (at > 0 ? [meetOf(from, to, line[at - 1] as Point, point)] : [])).filter((hit): hit is Point => hit !== undefined));
-      if (hits.length > 1) continue;
-      const add = (a: number, b: number, points: Point[]) => {
-        (beside[a] as number[]).push(net.edges.length);
-        (beside[b] as number[]).push(net.edges.length);
-        net.edges.push({ from: a, to: b, points, kind: 'lane', width: laneWidth });
-      };
-      void v;
-      const target = nodeAt(edge, along, point);
-      if (hits.length === 1) {
-        const gate = net.nodes.length;
-        net.nodes.push({ point: hits[0] as Point, kind: 'gate', arterial: false });
-        beside.push([]);
-        add(u, gate, [from, hits[0] as Point]);
-        add(gate, target, [hits[0] as Point, to]);
-      } else add(u, target, [from, to]);
-      break;
     }
     found = pieces();
     largest = found.sizes.indexOf(Math.max(...found.sizes));
@@ -192,6 +213,13 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
   const fronted = new Uint8Array(net.edges.length);
   /** The way nearest a lot: looked for from a point at its front, or failing one from every corner and side of its outline. */
   const entranceFor = (polygon: readonly Point[], front?: Point): { edge: number; point: Point } => {
+    const found = nearestEntrance(polygon, front);
+    if (!found) return fail('a lot has no way within 400 m to open onto');
+    fronted[found.edge] = 1;
+    return found;
+  };
+  /** Where a lot would open onto the network, nearest first: what `entranceFor` gives, without marking the way fronted. */
+  const nearestEntrance = (polygon: readonly Point[], front?: Point): { edge: number; point: Point } | undefined => {
     const probes = front ? [front] : polygon.flatMap((corner, at): Point[] => [corner, [(corner[0] + (polygon[(at + 1) % polygon.length] as Point)[0]) / 2, (corner[1] + (polygon[(at + 1) % polygon.length] as Point)[1]) / 2]]);
     for (const reach of [15, 40, 120, 400]) {
       let best: { edge: number; point: Point; away: number } | undefined;
@@ -201,12 +229,9 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
           if (!best || found.distance < best.away - 1e-9 || (Math.abs(found.distance - best.away) <= 1e-9 && at < best.edge)) best = { edge: at, point: found.point, away: found.distance };
         }
       }
-      if (best && best.away <= reach) {
-        fronted[best.edge] = 1;
-        return best;
-      }
+      if (best && best.away <= reach) return best;
     }
-    return fail('a lot has no way within 400 m to open onto');
+    return undefined;
   };
   interface Draft {
     building: string;
@@ -255,7 +280,7 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
   // ---- The wall, its gates and their gatehouses -----------------------------------------------------------------------
   const wallLines: Point[][] = plan.wall ? plan.wall.parts.map((part) => part.points) : [];
   const closed = plan.wall !== undefined && plan.wall.parts.length === 1 && (plan.wall.parts[0] as { closed: boolean }).closed;
-  const gates: Array<{ node: number; arterial: boolean; along: Point; inward: Point; clear: number; rank: number; bank?: boolean }> = [];
+  const gates: Array<{ node: number; arterial: boolean; along: Point; inward: Point; clear: number; rank: number; bank?: boolean; line?: Point[]; at?: number; ring?: boolean }> = [];
   if (plan.wall) {
     const lines = plan.wall.parts.map((part) => (part.closed ? [...part.points, part.points[0] as Point] : part.points));
     net.nodes.forEach((node, at) => {
@@ -274,7 +299,8 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
       let inward: Point = [-along[1], along[0]];
       if (inward[0] * node.point[0] + inward[1] * node.point[1] > 0) inward = [-inward[0], -inward[1]];
       const widest = Math.max(...(beside[at] as number[]).map((edge) => (net.edges[edge] as NetEdge).width));
-      gates.push({ node: at, arterial: node.arterial ?? false, along, inward, clear: widest / 2, rank: node.arterial ? 0 : 2 });
+      const ring = line.length > 2 && distance(line[0] as Point, line[line.length - 1] as Point) < 1e-9;
+      gates.push({ node: at, arterial: node.arterial ?? false, along, inward, clear: widest / 2, rank: node.arterial ? 0 : 2, line, at: found.along, ring });
     });
     // A bridge into a bank the river closes has its gate at the bridge's end: a short length of wall stands across it.
     if (plan.wall.farDropped) {
@@ -304,9 +330,17 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
   const allEdges = net.edges.map((edge, at) => ({ edge, at })).filter(({ at }) => alive[at]);
   const freeAt = (square: Point[]) =>
     allEdges.every(({ edge }) => distancePolygonToPolyline(square, edge.points) >= edge.width / 2 + 0.05) &&
-    wallLines.every((line) => distancePolygonToPolyline(square, line) >= WALL_WIDTH / 2 + 0.05) &&
+    // A closed part's ring includes the way back from its last point to its first, as the layout's checks read it.
+    wallLines.every((line, part) => distancePolygonToPolyline(square, plan.wall?.parts[part]?.closed ? [...line, line[0] as Point] : line) >= WALL_WIDTH / 2 + 0.05) &&
     square.every((corner) => (!plan.river || plan.river.gap(corner) > 0.3) && (!plan.coast || plan.coast.gap(corner) > 0.3)) &&
     [...drafts.values()].every((draft) => !boxesMeet(boxOf(draft.polygon), boxOf(square)) || (distancePolygonToPolyline(square, [...draft.polygon, draft.polygon[0] as Point]) > 0.3 && !pointInPolygon(square[0] as Point, draft.polygon)));
+  // A gatehouse opens onto a street beside it, as the layout's checks read bordering: its entrance no further from it
+  // than half the town's widest way and a verge. Far along a bank from its bridge's head, none may pass by.
+  const widestWay = Math.max(0, ...allEdges.map(({ edge }) => edge.width));
+  const bordersAWay = (square: Point[]) => {
+    const entrance = nearestEntrance(square);
+    return entrance !== undefined && (pointInPolygon(entrance.point, square) || distanceToPolygonEdge(entrance.point, square) <= widestWay / 2 + VERGE - 0.05);
+  };
   const spare = [...plan.gatehouses];
   /** A clear square beside a gate, or nothing. */
   const beside1 = (gate: (typeof gates)[number]): Point[] | undefined => {
@@ -321,7 +355,40 @@ export function generateStagedLayout(city: City, brief: SettlementBrief, pack: S
             at[1] + gate.along[1] * hand * (gate.clear + 0.4 + further + (hand < 0 ? GATEHOUSE : 0)) + gate.inward[1] * inside * (WALL_WIDTH / 2 + 0.4 + (inside < 0 ? GATEHOUSE : 0)),
           ];
           const square = cornersOf({ corner, along: gate.along, inward: gate.inward, width: GATEHOUSE, depth: GATEHOUSE });
-          if (freeAt(square)) return square;
+          if (freeAt(square) && bordersAWay(square)) return square;
+        }
+      }
+    }
+    return besideAlongWall(gate);
+  };
+  /**
+   * Beside a gate where the wall bends: the squares above run straight along the wall's direction at the gate, and
+   * where the wall turns close by they meet it on the inside and the roads on the outside. These follow the wall,
+   * each square to the wall where it stands. Tried only when none of those is clear, so a town whose gatehouses
+   * stand there already is unchanged.
+   */
+  const besideAlongWall = (gate: (typeof gates)[number]): Point[] | undefined => {
+    const { line, at: gateAt } = gate;
+    if (!line || gateAt === undefined) return undefined;
+    const total = polylineLength(line);
+    const wrap = (along: number) => (gate.ring ? ((along % total) + total) % total : Math.min(Math.max(along, 0), total));
+    for (const inside of [1, -1]) {
+      for (const hand of [1, -1]) {
+        for (const further of [0, 2, 4, 7, 11, 16, 22]) {
+          const middle = wrap(gateAt + hand * (gate.clear + 0.4 + further + GATEHOUSE / 2));
+          const a = pointAt(line, wrap(middle - 1));
+          const b = pointAt(line, wrap(middle + 1));
+          const length = distance(a, b);
+          if (length < 1e-6) continue;
+          const along: Point = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+          // Inward is the side the gate's own inward points to.
+          let inward: Point = [-along[1], along[0]];
+          if (inward[0] * gate.inward[0] + inward[1] * gate.inward[1] < 0) inward = [-inward[0], -inward[1]];
+          const here = pointAt(line, middle);
+          const off = inside * (WALL_WIDTH / 2 + 0.4 + (inside < 0 ? GATEHOUSE : 0));
+          const corner: Point = [here[0] - along[0] * (GATEHOUSE / 2) + inward[0] * off, here[1] - along[1] * (GATEHOUSE / 2) + inward[1] * off];
+          const square = cornersOf({ corner, along, inward, width: GATEHOUSE, depth: GATEHOUSE });
+          if (freeAt(square) && bordersAWay(square)) return square;
         }
       }
     }

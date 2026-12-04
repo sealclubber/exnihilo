@@ -1,6 +1,6 @@
 /**
  * Loads AFMG's generator: the bundle `dist/afmg.mjs`, built from `vendor/afmg/` and `src/entry.ts` when it is
- * missing or older than the wrapper (`scripts/build.ts`). The bundle is built, never committed.
+ * missing or older than the wrapper (`scripts/build.ts`) or than AFMG's version file, which a new pin replaces. The bundle is built, never committed.
  */
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +42,7 @@ let loading: Promise<Generator> | undefined;
 const stale = () => {
   if (!existsSync(bundlePath)) return true;
   const built = statSync(bundlePath).mtimeMs;
-  return [`${root}src/entry.ts`, `${root}src/headless/dialog.ts`, `${root}scripts/build.ts`].some((source) => statSync(source).mtimeMs > built);
+  return [`${root}src/entry.ts`, `${root}src/headless/dialog.ts`, `${root}scripts/build.ts`, `${root}vendor/afmg/services/versioning.ts`].some((source) => statSync(source).mtimeMs > built);
 };
 
 /** AFMG's generator, loaded once. */

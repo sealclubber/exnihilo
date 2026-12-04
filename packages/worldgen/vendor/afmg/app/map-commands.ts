@@ -28,6 +28,7 @@ import { Military } from "@/model/political/military-generator";
 import { States } from "@/model/political/states-generator";
 import { Zones } from "@/model/political/zones-generator";
 import { Cultures } from "@/model/society/cultures-generator";
+import { NameBases } from "@/model/society/names/name-bases";
 import { Population } from "@/model/society/population-generator";
 import { Religions } from "@/model/society/religions-generator";
 import type { LayerId } from "@/renderers/layers";
@@ -39,6 +40,7 @@ import { copyMapURL } from "@/services/url-params";
 import { confirmCleanupData } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
 import { closeEntityDialogs, refreshEditors } from "@/ui/dialog/dialog-helpers";
+import { checkbox } from "@/ui/elements/checkbox";
 import { changeMapZoom, resetZoom } from "@/ui/map/zoom";
 import { tip } from "@/ui/tooltips";
 import { isCtrlClick } from "@/utils/common-utils";
@@ -274,10 +276,10 @@ export const MAP_COMMANDS: MapCommand[] = [
   },
   {
     id: "editNamesBaseButton",
-    name: t("Namesbase Editor"),
+    name: t("Namesbases Overview"),
     link: true,
     aliases: "names language",
-    run: () => Controllers.NamesbaseEditor.open()
+    run: () => Controllers.NamesbasesOverview.open()
   },
   {
     id: "editUnitsButton",
@@ -809,8 +811,8 @@ function isQuestion(text: string): boolean {
   return query.includes("?") || QUESTION_START.test(query);
 }
 
-function applyRegeneration(action: () => void): void {
-  action();
+async function applyRegeneration(action: () => unknown): Promise<void> {
+  await action();
   closeEntityDialogs();
   refreshEditors();
 }
@@ -826,7 +828,7 @@ const regenerationMessage = (
   </div>`;
 
 /** "Do not ask again" covers this regeneration alone, for the session */
-function confirmRegeneration(id: string, action: () => void): void {
+function confirmRegeneration(id: string, action: () => unknown): void {
   const key = `regenerateDontAsk-${id}`;
   if (sessionStorage.getItem(key)) return void applyRegeneration(action);
 
@@ -839,8 +841,7 @@ function confirmRegeneration(id: string, action: () => void): void {
     message: regenerationMessage(
       "",
       /* html */ `<div>
-        <input id="regenerateDontAsk" class="checkbox" type="checkbox" />
-        <label for="regenerateDontAsk" class="checkbox-label"><i>${t("Do not ask again")}</i></label>
+        ${checkbox("regenerateDontAsk", `<i>${t("Do not ask again")}</i>`)}
       </div>`
     ),
     confirm: t("Proceed"),
@@ -871,8 +872,7 @@ export function openEconomyRegeneration(preset: EconomyPart[]): void {
     message: regenerationMessage(
       /*html*/ `<div style="display: flex; flex-direction: column; gap: 0.3em;">${ECONOMY_PARTS.map(
         part => /* html */ `<div>
-      <input id="regeneratePart-${part}" class="checkbox" type="checkbox" ${preset.includes(part) ? "checked" : ""} />
-      <label for="regeneratePart-${part}" class="checkbox-label">${labels[part]}</label>
+      ${checkbox(`regeneratePart-${part}`, labels[part], preset.includes(part) ? "checked" : "")}
     </div>`
       ).join("")}</div>`
     ),
@@ -1032,8 +1032,10 @@ function regenerateReligions(): void {
   Layers.draw("religions", "goods");
 }
 
-function regenerateCultures(): void {
+async function regenerateCultures(): Promise<void> {
   Cultures.regenerate();
+  await NameBases.loadUsed();
+  Cultures.defineNames();
   Layers.draw("cultures", "goods");
 }
 

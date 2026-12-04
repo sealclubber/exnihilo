@@ -34,7 +34,7 @@ let api: string;
 let vite: ViteDevServer;
 let viewer: string;
 /**
- * The smallest settlement whose city can be made: AFMG 1.159 gives some settlements specialty tags the pack does
+ * The smallest settlement whose city can be made: AFMG gives some settlements specialty tags the pack does
  * not list yet (such as "tack"), and their cities refuse to be made until the pack lists them.
  */
 let town: World['settlements'][number];

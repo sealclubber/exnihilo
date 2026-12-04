@@ -38,7 +38,7 @@ town people who do not live there.
 | `packages/core` | The world format, the AFMG importer, the setting pack format, the city generator, the layout format, generator and path function, daily life (calendar, day plans, whereabouts), outsiders (a town's draw, travellers and vagrants), and the avatar (its state and the pure functions on it). Pure code: no disk, network, clock or unseeded randomness. |
 | `packages/server` | The library of worlds (one SQLite file each, and a trash), the open world, drafts made in a worker thread, edits, the pack loader, the import, world, generate and day commands, the world clock, the avatar's state, and the HTTP API. |
 | `packages/client` | The app (phase 7B, React): the library, the trash, a new world, editing a world, and the world view (world map, city inspector and living town map). Uses `core` for types only. |
-| `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` (`VENDORED.md` names the commit), a headless wrapper (`src/entry.ts`) and the build that bundles them into `dist/afmg.mjs` (built, not committed). Makes a world from a seed and options (phase 7A, [sim-7a.md](sim-7a.md)). |
+| `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` at commit `2f7c774`, version 1.161.0 (`VENDORED.md`), a headless wrapper (`src/entry.ts`) and the build that bundles them into `dist/afmg.mjs` (built, not committed). Makes a world from a seed and options (phase 7A, [sim-7a.md](sim-7a.md)). |
 | `packs/medieval` | The first setting pack: every occupation, building and number the generator uses. |
 | `fixtures/afmg` | The Lomia export, used by the tests. |
 
@@ -155,7 +155,7 @@ bundle (`packages/worldgen/dist/afmg.mjs`, built, not committed).
 AFMG's history layer (wars, regiments, zones, journeys) and coats of arms are
 made but not read: the importer reads the terrain, the settlements, the
 states, provinces, cultures, religions, rivers and routes. A state of a world
-made this way has no wars, as AFMG 1.159 keeps them where the importer does
+made this way has no wars, as AFMG (1.159 and later) keeps them where the importer does
 not look.
 
 ## Start the server

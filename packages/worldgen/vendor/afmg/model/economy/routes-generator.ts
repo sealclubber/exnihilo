@@ -206,14 +206,14 @@ type RiverRun = {
 };
 
 class RoutesModule {
-  private connections: Map<string, boolean> = new Map();
+  private connections = new Set<number>(); // directed cell pairs, see pairKey
   private riverEdges: Map<number, Map<number, RiverEdge>> = new Map();
   private riversById: Map<number, River> = new Map();
   private riverGeometryCache: Map<number, { points: Point[]; anchorIndices: number[] }> = new Map();
 
   /** Rename a route */
   rename(routeId: number, name: string): void {
-    const route = pack.routes.find(({ i }) => i === routeId);
+    const route = this.byId(routeId);
     if (!route) throw new Error(`Route ${routeId} does not exist`);
     const old = route.name;
     route.name = requireName(name);
@@ -224,11 +224,17 @@ class RoutesModule {
   regenerate(): void {
     const lockedRoutes = pack.routes.filter(route => route.lock).map((route, index) => ({ ...route, i: index }));
     this.generate(lockedRoutes, Math.random());
+    this.defineNames();
+  }
+
+  /** Name the routes that have no name: after the burgs they are named for have theirs */
+  defineNames(): void {
+    for (const route of pack.routes) route.name ??= this.generateName(route);
   }
 
   generate(lockedRoutes: Route[] = [], randomSeed?: number) {
     Math.random = Alea(randomSeed ?? options.map.seed);
-    this.connections = new Map();
+    this.connections.clear();
     this.buildRiverEdges();
     lockedRoutes.forEach((route: Route) => {
       this.addConnections(route.points.map(p => p[2]));
@@ -313,8 +319,8 @@ class RoutesModule {
 
     const distanceCost = distanceSquared(pack.cells.p[current], pack.cells.p[next]);
     const habitabilityModifier = 1 + Math.max(100 - habitability, 0) / 1000; // [1, 1.1];
-    const heightModifier = 1 + Math.max(pack.cells.h[next] - 25, 25) / 25; // [1, 3];
-    const connectionModifier = this.connections.has(`${current}-${next}`) ? 0.5 : 1;
+    const heightModifier = 1 + Math.max(pack.cells.h[next] - 25, 0) / 25; // [1, 4]
+    const connectionModifier = this.connections.has(pairKey(current, next)) ? 0.5 : 1;
     const burgModifier = pack.cells.burg[next] ? 1 : 3;
 
     const pathCost = distanceCost * habitabilityModifier * heightModifier * connectionModifier * burgModifier;
@@ -323,7 +329,7 @@ class RoutesModule {
 
   getWaterPathCost(current: number, next: number) {
     const { h, r, p, t, g } = pack.cells;
-    const connectionModifier = this.connections.has(`${current}-${next}`) ? 0.5 : 1;
+    const connectionModifier = this.connections.has(pairKey(current, next)) ? 0.5 : 1;
 
     if (h[next] >= 20) {
       // land cell: only navigable via a river, and only along the actual river course
@@ -363,7 +369,7 @@ class RoutesModule {
       const cellId = pathCells[i];
       const nextCellId = pathCells[i + 1];
       const isConnected =
-        this.connections.has(`${cellId}-${nextCellId}`) || this.connections.has(`${nextCellId}-${cellId}`);
+        this.connections.has(pairKey(cellId, nextCellId)) || this.connections.has(pairKey(nextCellId, cellId));
 
       if (isConnected) {
         if (segment.length) {
@@ -452,9 +458,9 @@ class RoutesModule {
     for (let i = 0; i < segment.length; i++) {
       const cellId = segment[i];
       const nextCellId = segment[i + 1];
-      if (nextCellId) {
-        this.connections.set(`${cellId}-${nextCellId}`, true);
-        this.connections.set(`${nextCellId}-${cellId}`, true);
+      if (nextCellId !== undefined) {
+        this.connections.add(pairKey(cellId, nextCellId));
+        this.connections.add(pairKey(nextCellId, cellId));
       }
     }
   }
@@ -509,6 +515,13 @@ class RoutesModule {
 
   private preparePointsArray(): Point[] {
     return pack.cells.p.map((_point, cellId) => this.getCellAnchor(cellId));
+  }
+
+  /** the anchors of a path's own cells, indexed by cell: one route needs no whole-map array */
+  private getPathAnchors(cells: number[]): Point[] {
+    const anchors: Point[] = [];
+    for (const cell of cells) anchors[cell] = this.getCellAnchor(cell);
+    return anchors;
   }
 
   /** The point a route passes through in a cell: the burg's position at a port, the cell centre otherwise */
@@ -673,25 +686,31 @@ class RoutesModule {
 
   // merge routes so that the last cell of one route is the first cell of the next route
   private mergeRoutes(routes: Route[]): Route[] {
-    let routesMerged = 0;
+    const byStart = new Map<number, number[]>(); // route indices by first cell, ascending
+    routes.forEach(({ cells }, index) => {
+      const start = cells!.at(0)!;
+      byStart.get(start)?.push(index) ?? byStart.set(start, [index]);
+    });
 
-    for (let i = 0; i < routes.length; i++) {
-      const thisRoute = routes[i];
-      if (thisRoute.merged) continue;
+    for (let routesMerged = 1; routesMerged; ) {
+      routesMerged = 0;
+      for (let i = 0; i < routes.length; i++) {
+        const thisRoute = routes[i];
+        if (thisRoute.merged) continue;
 
-      for (let j = i + 1; j < routes.length; j++) {
-        const nextRoute = routes[j];
-        if (nextRoute.merged) continue;
-
-        if (nextRoute.cells!.at(0) === thisRoute.cells!.at(-1)) {
+        // the next unmerged route after the last one joined that starts where this one ends
+        for (let j = i; ; ) {
+          const next = byStart.get(thisRoute.cells!.at(-1)!)?.find(k => k > j && !routes[k].merged);
+          if (next === undefined) break;
           routesMerged++;
-          thisRoute.cells = thisRoute.cells!.concat(nextRoute.cells!.slice(1));
-          nextRoute.merged = true;
+          thisRoute.cells = thisRoute.cells!.concat(routes[next].cells!.slice(1));
+          routes[next].merged = true;
+          j = next;
         }
       }
     }
 
-    return routesMerged > 1 ? this.mergeRoutes(routes) : routes;
+    return routes;
   }
 
   private createRoutesData(routes: Route[]) {
@@ -703,22 +722,19 @@ class RoutesModule {
     for (const { feature, cells, merged } of this.mergeRoutes(mainRoads)) {
       if (merged) continue;
       const points = this.getPoints("roads", cells!, pointsArray);
-      const name = this.generateName({ group: "roads", points });
-      routes.push({ i: routes.length, group: "roads", name, feature, points, tags: [] });
+      routes.push({ i: routes.length, group: "roads", feature, points, tags: [] });
     }
 
     for (const { feature, cells, merged } of this.mergeRoutes(trails)) {
       if (merged) continue;
       const points = this.getPoints("trails", cells!, pointsArray);
-      const name = this.generateName({ group: "trails", points });
-      routes.push({ i: routes.length, group: "trails", name, feature, points, tags: [] });
+      routes.push({ i: routes.length, group: "trails", feature, points, tags: [] });
     }
 
     for (const { feature, cells, merged } of this.mergeRoutes(seaRoutes)) {
       if (merged) continue;
       const points = this.getPoints("searoutes", cells!, pointsArray);
-      const name = this.generateName({ group: "searoutes", points });
-      routes.push({ i: routes.length, group: "searoutes", name, feature, points, tags: [] });
+      routes.push({ i: routes.length, group: "searoutes", feature, points, tags: [] });
     }
 
     return routes;
@@ -796,8 +812,7 @@ class RoutesModule {
     const pathCells = findPath(cellId, isExit, getCost, pack);
     if (!pathCells) return;
 
-    const pointsArray = this.preparePointsArray();
-    const points = this.getPoints("trails", pathCells, pointsArray);
+    const points = this.getPoints("trails", pathCells, this.getPathAnchors(pathCells));
     const feature = pack.cells.f[cellId];
     const routeId = this.getNextId();
     const newRoute = { i: routeId, group: "trails", feature, points, tags: [] };
@@ -816,7 +831,7 @@ class RoutesModule {
     for (let i = 0; i < pathCells.length; i++) {
       const currentCell = pathCells[i];
       const nextCellId = pathCells[i + 1];
-      if (nextCellId) addConnection(currentCell, nextCellId, routeId);
+      if (nextCellId !== undefined) addConnection(currentCell, nextCellId, routeId);
     }
 
     return newRoute as Route;
@@ -831,7 +846,7 @@ class RoutesModule {
     const routeId = pack.cells.routes[from]?.[to];
     if (routeId === undefined) return null;
 
-    const route = pack.routes.find(route => route.i === routeId);
+    const route = this.byId(routeId);
     if (!route) return null;
 
     return route;
@@ -842,7 +857,7 @@ class RoutesModule {
     if (!connections) return false;
 
     return Object.values(connections).some(routeId => {
-      const route = pack.routes.find(route => route.i === routeId);
+      const route = this.byId(routeId);
       if (!route) return false;
       return route.group === "roads";
     });
@@ -853,7 +868,7 @@ class RoutesModule {
     if (!connections) return false;
     if (Object.keys(connections).length > 3) return true;
     const roadConnections = Object.values(connections).filter(routeId => {
-      const route = pack.routes.find(route => route.i === routeId);
+      const route = this.byId(routeId);
       return route?.group === "roads";
     });
     return roadConnections.length > 2;
@@ -876,7 +891,7 @@ class RoutesModule {
       : findPath(from.cell, (next: number) => next === to.cell, this.getLandPathCost.bind(this), pack);
     if (!cells) throw new Error(`There is no ${isWater ? "water" : "land"} path from burg ${from.i} to burg ${to.i}`);
 
-    const points = isWater ? this.getWaterPoints(cells) : this.getPoints(group, cells, this.preparePointsArray());
+    const points = isWater ? this.getWaterPoints(cells) : this.getPoints(group, cells, this.getPathAnchors(cells));
     const i = this.getNextId();
     const route: Route = { i, group, feature: pack.cells.f[from.cell], points, tags: [] };
     route.name = this.generateName(route);
@@ -962,8 +977,14 @@ class RoutesModule {
     }
   }
 
+  /** routes sit at their id's index until one is removed */
+  byId(routeId: number): Route | undefined {
+    const route = pack.routes[routeId];
+    return route?.i === routeId ? route : pack.routes.find(({ i }) => i === routeId);
+  }
+
   private living(routeId: number): Route {
-    const route = pack.routes.find(({ i }) => i === routeId);
+    const route = this.byId(routeId);
     if (!route) throw new Error(`Route ${routeId} does not exist`);
     return route;
   }
@@ -978,9 +999,8 @@ class RoutesModule {
     const removed = new Set(routeIds.map(routeId => this.living(routeId).i));
     pack.routes = pack.routes.filter(r => !removed.has(r.i));
     this.relink(); // a cell pair links one route, so other routes through the same cells must be relinked
-    for (const key of this.connections.keys()) {
-      const [from, to] = key.split("-");
-      if (!pack.cells.routes[+from]?.[+to]) this.connections.delete(key);
+    for (const key of this.connections) {
+      if (!pack.cells.routes[Math.floor(key / PAIR_BASE)]?.[key % PAIR_BASE]) this.connections.delete(key);
     }
   }
 
@@ -996,7 +1016,7 @@ class RoutesModule {
     };
 
     const connectivity = Object.values(connections).reduce((acc, routeId) => {
-      const route = pack.routes.find(route => route.i === routeId);
+      const route = this.byId(routeId);
       if (!route) return acc;
       const rate = connectivityRateMap[route.group] || connectivityRateMap.default;
       return acc + rate;
@@ -1009,7 +1029,7 @@ class RoutesModule {
     if (points.length < 4) return undefined;
 
     function getBurgName() {
-      const priority = [points.at(-1), points.at(0), points.slice(1, -1).reverse()];
+      const priority = [points.at(-1), points.at(0), ...points.slice(1, -1).reverse()];
       for (const [_x, _y, cellId] of priority as [number, number, number][]) {
         const burgId = pack.cells.burg[cellId];
         if (burgId) return getAdjective(pack.burgs[burgId].name!);
@@ -1045,7 +1065,7 @@ class RoutesModule {
   }
 
   getLength(routeId: number): number {
-    const route = pack.routes.find(route => route.i === routeId);
+    const route = this.byId(routeId);
     if (!route) return 0;
 
     const curve = this.ROUTE_CURVES[route.group] || this.ROUTE_CURVES.default;
@@ -1055,16 +1075,21 @@ class RoutesModule {
     );
   }
 
+  /** the cached cell pairs as "from-to", for the integrity check */
+  listConnections(): string[] {
+    return [...this.connections].map(key => `${Math.floor(key / PAIR_BASE)}-${key % PAIR_BASE}`);
+  }
+
   // run on map load to restore connections based on routes data
   sync() {
-    this.connections = new Map();
+    this.connections.clear();
     this.buildRiverEdges();
     for (const route of pack.routes) {
       for (let i = 0; i < route.points.length - 1; i++) {
         const cellId = route.points[i][2];
         const nextCellId = route.points[i + 1][2];
-        this.connections.set(`${cellId}-${nextCellId}`, true);
-        this.connections.set(`${nextCellId}-${cellId}`, true);
+        this.connections.add(pairKey(cellId, nextCellId));
+        this.connections.add(pairKey(nextCellId, cellId));
       }
     }
   }
@@ -1087,3 +1112,10 @@ export function mergeRoutePoints(routePoints: number[][], joinedPoints: number[]
 }
 
 export const Routes = new RoutesModule();
+
+const PAIR_BASE = 2 ** 21; // above any cell id
+
+/** one number for a directed cell pair; an undefined cell gives NaN, which matches nothing */
+function pairKey(from: number, to: number): number {
+  return from * PAIR_BASE + to;
+}
