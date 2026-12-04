@@ -79,6 +79,16 @@ const GREEN_SHIFTS = [0, 0.5, -0.5, 1, -1];
 const WELL_IN = [0.1, 0.5, 1, 1.5, 2];
 /** The landing is looked for along the shore from the point nearest the centre, in steps of ten metres either way, this many times. */
 const LANDING_TRIES = 60;
+/**
+ * A second search along the shore, made only when the first finds nothing. The first ends the lane a fixed distance
+ * short of where the bank should be, straight out from the centre; where the lane meets the bank aslant, or the
+ * river is wider there than its mean, that end is in the water or too close to it. The second ends the lane where
+ * the water is truly far enough, the jetty reaching out from there, and stands the landing's ground as far back
+ * along the lane as these, in metres, to keep it dry.
+ */
+const LANDING_SET_BACKS = [0, 3, 6, 9, 12];
+/** How far back from the shore, in metres, the second search may end a lane, a metre at a time. */
+const LANDING_PULL_BACK = 20;
 
 export function placeAnchors({ brief, settings, input, green: wantsGreen, rng, ways, bridges, buildings, river, coast }: AnchorInput): Anchors {
   const notes: string[] = [];
@@ -321,9 +331,13 @@ export function placeAnchors({ brief, settings, input, green: wantsGreen, rng, w
       const nearest = projectOnPolyline(shore, CENTRE).along;
       const { length, width, site: ground } = rules.landing;
       const laneWidth = settings.widths.lane;
+      const waterGap = (point: Point) => Math.min(river ? river.gap(point) : Infinity, coast ? coast.gap(point) : Infinity);
+      const searches = [{ measured: false, back: 0 }, ...LANDING_SET_BACKS.map((back) => ({ measured: true, back }))];
       let done = false;
-      for (let k = 0; k < LANDING_TRIES && !done; k++) {
-        const at = nearest + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * 10;
+      for (let k = 0; k < LANDING_TRIES * searches.length && !done; k++) {
+        const { measured, back } = searches[Math.floor(k / LANDING_TRIES)] as (typeof searches)[number];
+        const step = k % LANDING_TRIES;
+        const at = nearest + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 10;
         if (at < 0 || at > shoreLength) continue;
         const onShore = pointAlongPolyline(shore, at);
         const outward = coast ? coast.seaward : unit(CENTRE, onShore);
@@ -331,12 +345,14 @@ export function placeAnchors({ brief, settings, input, green: wantsGreen, rng, w
         const edge = coast ? onShore : add(onShore, outward, -(river as River).width / 2);
         const reach = coast ? length : Math.min(length, (river as River).width * 0.4);
         // A lane from the nearest road to just short of the water, and the landing's ground beside it at the shore end.
-        const end = add(edge, outward, -(laneWidth / 2 + 1));
+        let pulled = 0;
+        while (measured && pulled < LANDING_PULL_BACK && waterGap(add(edge, outward, -(laneWidth / 2 + 1 + pulled))) < laneWidth / 2 + 1) pulled += 1;
+        const end = add(edge, outward, -(laneWidth / 2 + 1 + pulled));
         const start = ways.map((way) => ({ way, ...projectOnPolyline(way.points, end) })).sort((a, b) => a.distance - b.distance)[0];
         if (!start || start.distance < start.way.width / 2 + gap + ground.width + 1) continue;
         const lane: Way = { kind: 'lane', points: [start.point, end], width: laneWidth, routes: [] };
         const laneLength = polylineLength(lane.points);
-        const sited = ([1, -1] as const).map((side) => plotAt(lane, laneLength, laneLength - ground.width, side, ground.width, ground.depth, gap)).find((plot) => plot && free(plot.outline));
+        const sited = ([1, -1] as const).map((side) => plotAt(lane, laneLength, laneLength - ground.width - back, side, ground.width, ground.depth, gap)).find((plot) => plot && free(plot.outline));
         if (!sited || !laneClear(lane, [sited.outline])) continue;
         const site = sited.outline;
         // A second sea route leaves from its own quay, along the shore from the first.
@@ -349,7 +365,7 @@ export function placeAnchors({ brief, settings, input, green: wantsGreen, rng, w
         if (!stubs.every((stub) => laneClear(stub, [site]))) continue;
         const holds = holder(rules.landing.types);
         if (holds === undefined && brief.flags.port) notes.push(`the brief is flagged port, but the city has no ${rules.landing.types.join(' or ')} to hold the landing`);
-        const jetty = rectAt(add(edge, across, -width / 2), outward, across, reach + 1, width);
+        const jetty = rectAt(add(add(edge, outward, -pulled), across, -width / 2), outward, across, reach + 1 + pulled, width);
         occupied.push(site);
         lanes.push(lane, ...stubs);
         quays.push(end, ...stubs.map((stub) => stub.points[1] as Point));

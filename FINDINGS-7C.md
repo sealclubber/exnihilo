@@ -177,6 +177,24 @@ same was done for the 1.159 world of the same options, from `main`'s bundle.
 - The five towns of `cities.test.ts` (the largest of each kind, chosen by the same rule as before) keep every invariant.
 - The sweep took 13 minutes for one world, so it is not a test. The scripts are in `data/` (not committed): `towns7c.ts`, and `towns7b.ts` for the 1.159 baseline.
 
+### Fixed afterwards
+
+The 11 towns were remade from their briefs one at a time and each cause found. All 11 now lay out with every
+invariant kept, and `cities.test.ts` lays them out (from the seed-1127 world) on every run.
+
+| Towns | Cause | Fix |
+| --- | --- | --- |
+| Sinus Inferior, Leventehegy, Dieuville, Queñuanina, Villa Falconum | Placing a gatehouse, the closed wall was read as an open line: its last stretch, back to its first point, was not looked at. The checks read the ring | The gatehouse is kept clear of the whole ring |
+| Nikrat Zaken | Both gates on a corner of the wall: the gatehouse squares run straight along the wall's direction at the gate and met the bending wall inside and the wide roads outside | Where none of those is clear, squares that follow the wall are tried |
+| Sde-Yonatan | A gatehouse at a bridge's head was put 25 m along the bank, where no way passes | A gatehouse's square must border a way, as the checks read bordering |
+| Ad Vallem | A pocket of streets in a river's bend was dropped: each of its junctions was joined only to the nearest place on the town's ways, and every one was across the river | Where none of those is clear, every way of the town is tried, nearest first |
+| Borgoriva | A joining lane was given to the near end of a 0.27 m way but drawn to the far end | The lane ends at the junction it is joined to |
+| Mituyachaca, Ludwigshof | A village's landing lane ended a fixed distance short of where the bank should be, straight out from the centre; aslant to the bank, or where the river is wider than its mean, that is in or too near the water | A second search ends the lane where the water is truly far enough, the jetty reaching from there |
+
+Each fix is tried only after what was there before finds nothing, or is a stricter clearance. Of Lomia's 682
+towns, 6 changed: four gatehouses moved to another square (Sunde, Vasetbo, Duzondetete, Ririm), and in Rogland and
+Borcillon a pocket of streets that had been dropped is now joined. `LAYOUT_VERSION` is 14.
+
 ## Specialty tags the pack does not list
 
 The same count as phase 7B: 28 worlds, 14 templates, seeds 1 and 2, 10,000 points.
@@ -235,7 +253,7 @@ versions were run back to back, twice at 100,000 points.
 
 ## Decisions for you
 
-1. **The town breakages.** They come from the town generator, not from AFMG.
+1. **The town breakages.** Fixed; see "Fixed afterwards" above. They came from the town generator, not from AFMG.
    - Either go on with 7C as it stands, and treat them as a separate piece of work;
    - or fix them before 7C is called done.
    - Which they are: lots on the wall, entrances away from their street, one segment off its junction, villages on sea routes with no landing, and one gatehouse with no ground.

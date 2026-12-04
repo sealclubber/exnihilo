@@ -46,3 +46,25 @@ describe('towns of a world made from a seed', () => {
     expect(checkLayout(layout, city, brief, pack), `${brief.name} (${brief.id})`).toEqual([]);
   });
 });
+
+/**
+ * Phase 7C: towns of a 10,000-point world (seed 1127, `continents`) that broke a layout invariant or could not be
+ * laid out, each for a reason of its own (`FINDINGS-7C.md`): a gatehouse on the closing stretch of a closed wall,
+ * or at a gate on a corner of the wall, or far from any way along a bank; a pocket of streets across a river's bend;
+ * a lane joined to the wrong end of a short way; and villages whose landing lane met the bank aslant.
+ */
+describe('towns of a generated world once broken', () => {
+  const BROKEN = [140, 200, 254, 269, 406, 497, 538, 548, 736, 845, 851].map((number) => `settlement-${number}`);
+  let generated: World;
+
+  beforeAll(async () => {
+    generated = await createWorld(...newWorldOptions({ seed: '1127', template: 'continents', points: 10_000 }));
+  });
+
+  it.each(BROKEN)('lays out %s keeping every layout invariant', (id) => {
+    const brief = generated.settlements.find((entry) => entry.id === id)!;
+    const city = generateCity(brief, pack);
+    const layout = generateLayout(city, brief, pack, { check: false });
+    expect(checkLayout(layout, city, brief, pack), `${brief.name} (${brief.id})`).toEqual([]);
+  });
+});
