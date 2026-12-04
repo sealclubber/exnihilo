@@ -426,8 +426,11 @@ An occupation has either a `workplace` or an `employer`. With `employer`, the
 worker is attached to a household of one of the listed status tiers and works
 in its home; `servant` is the one such occupation in the `medieval` pack.
 
-One tag is ignored by the `medieval` pack and listed for review at the top of
-`specialties.yaml`: `slaves`.
+The `medieval` pack ignores these tags, listed for review at the top of
+`specialties.yaml`: `slaves`, and 21 tags from AFMG's economy that generated
+worlds carry and Lomia does not (`tack`, `salt`, `iron` and others). Those 21
+are ignored until history replaces AFMG's towns, so that every town of a
+generated world can be made.
 
 **How a town is divided.** Since generator version 4 a town's districts are
 mixed. Nothing is created or removed by any of this: only the district a
