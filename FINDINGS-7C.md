@@ -269,3 +269,63 @@ skipped.
    towns will come from an algorithm and generated history. The pack is not to gain entries for these tags. Until
    then, a town carrying one cannot be entered.
 3. **A sweep as a command.** A script that lays out every town of a generated world and counts what breaks (`data/towns7c.ts`) would have caught this in 7A. It could live in `scripts/`, next to `staged-census.ts`.
+
+## 7C.1: two cleanups before history
+
+Dec 4, 2026. Branch `7c-cleanup`, per `sim-7c1.md`.
+
+| Commit | What |
+| --- | --- |
+| `120ff75` | The 21 AFMG economy tags marked ignored in `specialties.yaml`; the pack is 0.21.0. |
+| `d76a706` | A fix outside the plan: three tests still expected `LAYOUT_VERSION` 13 (below). |
+| `4b3ce40` | The cost tests run on their own, one at a time, after every other test. |
+
+**1. The economy tags.**
+- camels, clay, copper, dyes, game, gold, grain, hemp, honey, iron, mahogany, olives, salt, silk, stone, tack,
+  tea, tobacco, white sand, wood and wool are each `{ignore: true, note: From AFMG's economy; no occupations
+  written}`, and named in the file's review comment.
+- None is carried by an occupation, so the stop condition did not apply.
+- Lomia has none of them, so no Lomia city, layout or day plan changed: the baselines pass. Only the pack
+  version moved, in five tests that name it.
+- `packages/worldgen/test/every-city.test.ts` makes all 851 cities of the seed-1127 world (no layouts, about
+  15 s). None is refused, for a tag or for anything else.
+- `pack.test.ts` checked that `slaves` was the only ignored tag. It now checks the 22, each named in the comment.
+
+**2. The cost tests.**
+- Five tests moved, each to a `*.cost.test.ts` file beside its original, limits unchanged:
+  - `life.cost.test.ts`: Badanos's day;
+  - `rounds.cost.test.ts`: Badanos's day with rounds;
+  - `outsiders.cost.test.ts`: three days of Pombal's outsiders;
+  - `avatar.cost.test.ts`: a nearby query in Badanos and in Pombal. These used `yardstick()` directly, not
+    `inYardsticks`, and were in `avatar.test.ts`.
+- Pombal's day in `life.test.ts` is timed but held to no limit, so it stayed.
+- `npm test` is `vitest run && npm run test:cost`. The first pass excludes the cost files; the second runs them
+  with `--no-file-parallelism` (`vitest.cost.config.ts`), verbose, so each prints its figures.
+- The avatar's two tests now print their yardsticks as well as milliseconds; what they check is unchanged.
+
+**A fix outside the plan.** The first `npm run check` failed on three tests:
+- `avatar.test.ts`, `life-places.test.ts` and `walls.test.ts` still expected `LAYOUT_VERSION` 13.
+- `51f7671` raised it to 14 and updated only the tests a cut-off search found. The tests run after that were
+  the ones it found, so this was missed, and `main` has had three failing tests since.
+- The fix is three lines, a commit of its own.
+
+**`npm run check`**, after the fix, on the development machine:
+
+| Run | Exit | Time | Tests |
+| --- | --- | --- | --- |
+| 1 | 0 | 663 s | 1,210 passed, 1 skipped; then 5 cost tests passed |
+| 2 | 0 | 663 s | the same |
+
+**Yardsticks**, run 1 / run 2, against limits unchanged:
+
+| Cost test | Run 1 | Run 2 | Limit |
+| --- | --- | --- | --- |
+| Badanos's day (`life`) | 2.7 | 2.6 | 6 |
+| Badanos's day (`rounds`) | 2.6 | 2.6 | 6 |
+| Three days of Pombal's outsiders | 3.8 | 3.8 | 6 |
+| A nearby query in Badanos, 07:50 / 12:30 | 0.0005 / 0.0005 | 0.0005 / 0.0005 | 0.035 |
+| A nearby query in Pombal, 07:50 / 12:30 | 0.0052 / 0.0038 | 0.0047 / 0.0037 | 0.035 |
+
+Badanos's day took 8.8 to 8.9 yardsticks in the full runs of phases 7B and 7C, with other files beside it; on
+its own it takes 2.6 to 2.7. The full check now takes about 11 minutes, against about 5 when `CLAUDE.md` last
+said so.
