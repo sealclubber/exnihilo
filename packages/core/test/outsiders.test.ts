@@ -47,7 +47,6 @@ import {
   startOfDay,
   walkToBuilding,
 } from '../src/index.ts';
-import { inYardsticks } from './cost.ts';
 import { medievalPack, medievalPackBefore6C, rawMedievalPack, settlement } from './pack.ts';
 
 const SLOW = 240_000;
@@ -870,19 +869,5 @@ describe('pack behaviour', () => {
     const none = createOutsiders({ brief, city: was, layout: generateLayout(was, brief, before), pack: before });
     expect(none.inTown(9)).toEqual([]);
     expect(none.plansForDay(9)).toEqual([]);
-  });
-});
-
-describe('cost', () => {
-  it('works out a day of Pombal\'s outsiders in a small part of what its residents take', { timeout: SLOW }, () => {
-    const brief = settlement('settlement-5');
-    const city = generateCity(brief, pack);
-    const layout = generateLayout(city, brief, pack);
-    const outsiders = createOutsiders({ brief, city, layout, pack });
-    const cost = inYardsticks(() => {
-      for (const day of [9, 10, 11]) outsiders.plansForDay(day);
-    });
-    console.log(`Three days of Pombal's outsiders (${outsiders.inTown(9).length} in town on day 9): ${cost.seconds.toFixed(2)} s, ${cost.yardsticks.toFixed(1)} yardsticks`);
-    expect(cost.yardsticks).toBeLessThan(6);
   });
 });

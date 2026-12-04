@@ -1531,7 +1531,8 @@ view. A person's panel offers **Walk to them**, **Walk to their home** and
 ## Tests
 
 ```sh
-npm test            # every test in every package
+npm test            # every test in every package, then the cost tests one at a time
+npm run test:cost   # the cost tests alone, one at a time
 npm run typecheck   # strict TypeScript across packages and tests
 npm run check       # both
 npm run test:viewer # the viewer in a headless browser
@@ -1621,13 +1622,18 @@ seconds for each day after (it was 0.9). Planning one day for every one of
 Lomia's 2,935,089 residents takes about 115 seconds (it was 69), and every
 plan in all 682 settlements passes every plan rule.
 
-The test runner's default limit for one test is two minutes, set once in
+The test runner's default limit for one test is five minutes, set once in
 `vitest.config.ts`, so that slow hardware cannot fail a correct build.
 
 Cost tests do not hold the planner to a number of seconds, which fails on a
 slow or busy machine: they time a fixed piece of arithmetic alongside the
 work (`packages/core/test/cost.ts`) and limit the work to a few times that.
 Badanos's day is about 1.7 of these yardsticks, and the limit is 6.
+
+A yardstick allows for a slow machine, not a busy one, so the cost tests are in
+files of their own (`*.cost.test.ts`) and run apart: `npm test` runs every
+other test first, then these one file at a time with nothing beside them
+(`vitest.cost.config.ts`). Each prints what it measured.
 
 The town map draws about 60 frames a second in headless Chromium for both
 Badanos at midday (1,044 people, about 0.4 milliseconds a frame) and Pombal
