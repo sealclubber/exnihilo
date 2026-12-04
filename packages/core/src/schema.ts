@@ -111,15 +111,20 @@ export const ProvinceSchema = z.strictObject({
 });
 export type Province = z.infer<typeof ProvinceSchema>;
 
-/** The sample a culture's names are generated from. */
+/**
+ * The sample a culture's names are generated from. A world made by AFMG 1.160 or later names the base by its ID
+ * (`english`, `human-generic`), the same in every world, and has no doubled letters or multi-word rate; an older
+ * export has no ID.
+ */
 export const NameBaseSchema = z.strictObject({
+  id: text.optional(),
   name: text,
   minLength: z.int().positive(),
   maxLength: z.int().positive(),
   /** Letters that may appear doubled in a generated name. Absent when there are none. */
   doubledLetters: text.optional(),
-  /** Share of generated names that have more than one word, 0 to 1. */
-  multiWordRate: z.number().min(0).max(1),
+  /** Share of generated names that have more than one word, 0 to 1. Absent when the export does not give it. */
+  multiWordRate: z.number().min(0).max(1).optional(),
   sampleNames: z.array(text).min(1),
 });
 export type NameBase = z.infer<typeof NameBaseSchema>;

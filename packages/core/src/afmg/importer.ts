@@ -3,7 +3,9 @@
  * import report out. This directory is the only place that knows AFMG's
  * structure and field names.
  *
- * Verified against exports from AFMG 1.158.
+ * Verified against exports from AFMG 1.158 and 1.161. The two hold their name
+ * bases differently (see `readNameBases`); which shape an export has is told by
+ * what it holds, not by its version.
  */
 import { bearing } from '../geometry.ts';
 import { makeId } from '../ids.ts';
@@ -42,7 +44,7 @@ export interface ImportResult {
 }
 
 const SOURCE_TOOL = "Azgaar's Fantasy Map Generator";
-const VERIFIED_VERSION = /^1\.158\./;
+const VERIFIED_VERSION = /^1\.(158|161)\./;
 const WATER_BELOW_HEIGHT = 20;
 const COASTAL_LAND = 1;
 
@@ -112,7 +114,7 @@ export function importAfmg(source: unknown): ImportResult {
     throw info.error('version', `must be a version number such as 1.158.0, but is "${version}"`);
   }
   if (!VERIFIED_VERSION.test(version)) {
-    warn('unverified-version', 'export', `this importer was verified against AFMG 1.158, the file is from ${version}`);
+    warn('unverified-version', 'export', `this importer was verified against AFMG 1.158 and 1.161, the file is from ${version}`);
   }
 
   const calendar = settings.record('options').record('map').record('lore').record('calendar');
@@ -153,21 +155,7 @@ export function importAfmg(source: unknown): ImportResult {
   for (const { number, rec } of pack.entities('goods', 'good')) {
     goodNames.set(number, rec.string('name'));
   }
-  const nameBases = new Map<number, NameBase>();
-  for (const { number, rec } of root.entities('nameBases', 'name base')) {
-    const doubledLetters = rec.optionalString('d');
-    nameBases.set(number, {
-      name: rec.string('name'),
-      minLength: rec.integer('min'),
-      maxLength: rec.integer('max'),
-      ...(doubledLetters !== undefined && { doubledLetters }),
-      multiWordRate: rec.number('m'),
-      sampleNames: rec
-        .string('b')
-        .split(',')
-        .filter((name) => name !== ''),
-    });
-  }
+  const nameBases = readNameBases(root);
   const gridCells = grid.entities('cells', 'grid cell');
   const gridCellByNumber = new Map(gridCells.map((entity) => [entity.number, entity.rec]));
 
@@ -338,9 +326,10 @@ export function importAfmg(source: unknown): ImportResult {
 
   // Cultures. Entry 0 is the placeholder for uninhabited land.
   const cultures: Culture[] = cultureEntities.map(({ number, rec }) => {
-    const base = rec.integer('base');
+    // An old export names a culture's base by its number, a new one by its ID.
+    const base = rec.typeOf('base') === 'string' ? rec.string('base') : rec.integer('base');
     const nameBase = nameBases.get(base);
-    if (!nameBase) throw rec.error('base', `refers to name base ${base}, which is not in the export`);
+    if (!nameBase) throw rec.error('base', `refers to name base ${JSON.stringify(base)}, which is not in the export`);
     return {
       id: makeId('culture', number),
       name: rec.string('name'),
@@ -616,6 +605,46 @@ export function importAfmg(source: unknown): ImportResult {
     ].sort(),
   };
   return { world, report };
+}
+
+/**
+ * The export's name bases, by what a culture calls them. AFMG up to 1.159 numbers each base (`i`) and holds its
+ * sample as one comma-separated string (`b`), with lengths, doubled letters and a multi-word rate. From 1.160 a
+ * base has a stable ID (`english`) that cultures use, a length range and its place names (`places.names`), and
+ * none of the other fields; those are left absent rather than made up. Each entry is read by the shape it has.
+ */
+function readNameBases(root: Rec): Map<number | string, NameBase> {
+  const bases = new Map<number | string, NameBase>();
+  root.records('nameBases').forEach((rec, index) => {
+    if (rec.has('id')) {
+      const id = rec.string('id');
+      if (bases.has(id)) throw rec.error('id', `is "${id}", which another name base has too`);
+      const [minLength, maxLength] = rec.point('length');
+      if (!Number.isInteger(minLength) || !Number.isInteger(maxLength)) throw rec.error('length', 'must be two whole numbers');
+      const places = rec.record('places');
+      const sampleNames = places.array('names').map((name, at) => {
+        if (typeof name !== 'string') throw places.error(`names[${at}]`, 'must be text');
+        return name;
+      });
+      bases.set(id, { id, name: rec.string('name'), minLength, maxLength, sampleNames: sampleNames.filter((name) => name !== '') });
+      return;
+    }
+    const number = rec.integer('i');
+    if (bases.has(number)) throw rec.error('i', `is ${number}, which another name base has too (entry ${index})`);
+    const doubledLetters = rec.optionalString('d');
+    bases.set(number, {
+      name: rec.string('name'),
+      minLength: rec.integer('min'),
+      maxLength: rec.integer('max'),
+      ...(doubledLetters !== undefined && { doubledLetters }),
+      multiWordRate: rec.number('m'),
+      sampleNames: rec
+        .string('b')
+        .split(',')
+        .filter((name) => name !== ''),
+    });
+  });
+  return bases;
 }
 
 /** The world seed as text. AFMG writes it as a string, older files as a number. */

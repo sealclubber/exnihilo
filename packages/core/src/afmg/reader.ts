@@ -51,6 +51,11 @@ export class Rec {
     return this.raw[field] !== undefined && this.raw[field] !== null;
   }
 
+  /** The JavaScript type of a field's value (`'string'`, `'number'`, …; `'undefined'` when it is missing). */
+  typeOf(field: string): string {
+    return typeof this.raw[field];
+  }
+
   keys(): string[] {
     return Object.keys(this.raw);
   }
