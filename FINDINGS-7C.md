@@ -239,5 +239,7 @@ versions were run back to back, twice at 100,000 points.
    - Either go on with 7C as it stands, and treat them as a separate piece of work;
    - or fix them before 7C is called done.
    - Which they are: lots on the wall, entrances away from their street, one segment off its junction, villages on sea routes with no landing, and one gatehouse with no ground.
-2. **The unlisted tags.** As in 7B: give each occupations or mark it `ignore` in `specialties.yaml`. Together with the breakages, they are why one town in eleven cannot be entered.
+2. **The unlisted tags: not to be fixed.** AFMG's economy is to be dropped, along with its way of making towns;
+   towns will come from an algorithm and generated history. The pack is not to gain entries for these tags. Until
+   then, a town carrying one cannot be entered.
 3. **A sweep as a command.** A script that lays out every town of a generated world and counts what breaks (`data/towns7c.ts`) would have caught this in 7A. It could live in `scripts/`, next to `staged-census.ts`.
