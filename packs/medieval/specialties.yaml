@@ -16,6 +16,10 @@ tradeShare: 0.75
 # IGNORED TAGS, for review:
 #   slaves  - one settlement in Lomia. No occupations were written for a slave
 #             trade; say if this setting should have one.
+#   camels, clay, copper, dyes, game, gold, grain, hemp, honey, iron, mahogany,
+#   olives, salt, silk, stone, tack, tea, tobacco, white sand, wood, wool
+#           - AFMG economy tags, found in generated worlds, not Lomia; ignored
+#             until history replaces AFMG's towns.
 tags:
   amber: {}
   arms: {}
@@ -26,43 +30,64 @@ tags:
   books: {}
   boots: {}
   bronze: {}
+  camels: {ignore: true, note: From AFMG's economy; no occupations written}
   candles: {}
   cattle: {}
   ceramics: {}
   cheese: {}
+  clay: {ignore: true, note: From AFMG's economy; no occupations written}
   cloth: {}
   coal: {}
   coins: {}
+  copper: {ignore: true, note: From AFMG's economy; no occupations written}
   dates: {}
+  dyes: {ignore: true, note: From AFMG's economy; no occupations written}
   fish: {}
   furs: {}
+  game: {ignore: true, note: From AFMG's economy; no occupations written}
   garments: {}
   gemstones: {}
   glass: {}
+  gold: {ignore: true, note: From AFMG's economy; no occupations written}
+  grain: {ignore: true, note: From AFMG's economy; no occupations written}
   gunpowder: {}
   harnesses: {}
+  hemp: {ignore: true, note: From AFMG's economy; no occupations written}
+  honey: {ignore: true, note: From AFMG's economy; no occupations written}
   horses: {}
   incense: {}
   ink: {}
+  iron: {ignore: true, note: From AFMG's economy; no occupations written}
   ivory: {}
   jewelry: {}
   leather: {}
   liquor: {}
+  mahogany: {ignore: true, note: From AFMG's economy; no occupations written}
   marble: {}
   oil: {}
+  olives: {ignore: true, note: From AFMG's economy; no occupations written}
   paper: {}
   perfume: {}
   preserved food: {}
   ropes: {}
   sails: {}
+  salt: {ignore: true, note: From AFMG's economy; no occupations written}
   saltpeter: {}
+  silk: {ignore: true, note: From AFMG's economy; no occupations written}
   silver: {}
   slaves: {ignore: true, note: No occupations written for a slave trade}
   soap: {}
   spices: {}
+  stone: {ignore: true, note: From AFMG's economy; no occupations written}
   sugar: {}
+  tack: {ignore: true, note: From AFMG's economy; no occupations written}
   tar: {}
+  tea: {ignore: true, note: From AFMG's economy; no occupations written}
   tin: {}
+  tobacco: {ignore: true, note: From AFMG's economy; no occupations written}
   tools: {}
   vinegar: {}
+  white sand: {ignore: true, note: From AFMG's economy; no occupations written}
   wine: {}
+  wood: {ignore: true, note: From AFMG's economy; no occupations written}
+  wool: {ignore: true, note: From AFMG's economy; no occupations written}

@@ -33,7 +33,6 @@ import {
   startOfDay,
   stopsOf,
 } from '../src/index.ts';
-import { inYardsticks } from './cost.ts';
 import { BEFORE_6B5, medievalPack, medievalPackBefore6B, rawMedievalPack, settlement } from './pack.ts';
 
 const SLOW = 120_000;
@@ -594,15 +593,5 @@ describe('pack behaviour', () => {
     expect(Object.keys(baseline.planHash)).toEqual(['1', '7']);
     // Nobody on a round, on a street or on a stroll.
     expect(before.life.plansForDay(1).flatMap((plan) => plan.activities).some((activity) => activity.kind === 'street' || onRound(activity))).toBe(false);
-  });
-});
-
-describe('cost', () => {
-  it('plans a day for Badanos within a few times a fixed piece of work timed alongside it', () => {
-    const { city, layout } = badanos;
-    const { seconds, yardsticks } = inYardsticks(() => createLife({ city, layout, pack }).plansForDay(2));
-    console.log(`Planned one day for Badanos in ${seconds.toFixed(2)} s, ${yardsticks.toFixed(1)} yardsticks`);
-    // About 1.5 on the machine this was written on; four times that is a regression, not a slow day.
-    expect(yardsticks).toBeLessThan(6);
   });
 });

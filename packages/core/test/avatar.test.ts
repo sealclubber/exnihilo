@@ -42,16 +42,10 @@ import {
   walkToBuilding,
   walkToPoint,
 } from '../src/index.ts';
-import { yardstick } from './cost.ts';
 import { BEFORE_6B5, medievalPack, medievalPackBefore6B, rawMedievalPack, settlement } from './pack.ts';
 
 /** A limit for the tests that plan whole towns, with headroom for a slower machine. */
 const SLOW = 60_000;
-/**
- * A nearby query is quick: under 10 milliseconds on the development machine, whose yardstick (cost.ts) is about a
- * third of a second. Measured against the yardstick, not the clock, so that a busy machine cannot fail it.
- */
-const QUICK = 0.035;
 
 const pack = medievalPack();
 const { distance, polylineLength, projectOnPolyline, crossingsOfPolyline, distanceToPolyline } = geometry;
@@ -490,41 +484,6 @@ describe('perception', () => {
     expect(perceive(walk, life, RADIUS, time + 1).where).toBe('street');
   });
 
-  it('answers in under 10 milliseconds in Badanos once its index is built', () => {
-    const { layout, life } = badanos;
-    const points = scattered(layout, 200, 77).map((point) => badanos.finder.nearestPosition(point).point);
-    const report: string[] = [];
-    for (const [hours, minutes] of [[7, 50], [12, 30]] as const) {
-      const time = at(2, hours, minutes);
-      life.nearby([0, 0], RADIUS, time);
-      const before = yardstick();
-      const started = performance.now();
-      for (const point of points) life.nearby(point, RADIUS, time);
-      const each = (performance.now() - started) / points.length;
-      report.push(`${String(hours).padStart(2, '0')}:${minutes} ${each.toFixed(3)} ms`);
-      expect(each / 1000 / Math.min(before, yardstick())).toBeLessThan(QUICK);
-    }
-    console.log(`A nearby query in Badanos: ${report.join(', ')}`);
-  });
-
-  it('answers quickly in Pombal too', { timeout: SLOW }, () => {
-    const pombal = make('settlement-5');
-    const points = scattered(pombal.layout, 200, 78).map((point) => pombal.finder.nearestPosition(point).point);
-    const report: string[] = [];
-    for (const [hours, minutes] of [[7, 50], [12, 30]] as const) {
-      const time = at(2, hours, minutes);
-      const building = performance.now();
-      pombal.life.nearby([0, 0], RADIUS, time);
-      const built = performance.now() - building;
-      const before = yardstick();
-      const started = performance.now();
-      for (const point of points) pombal.life.nearby(point, RADIUS, time);
-      const each = (performance.now() - started) / points.length;
-      report.push(`${String(hours).padStart(2, '0')}:${minutes} ${each.toFixed(3)} ms (first ${built.toFixed(0)} ms)`);
-      expect(each / 1000 / Math.min(before, yardstick())).toBeLessThan(QUICK);
-    }
-    console.log(`A nearby query in Pombal: ${report.join(', ')}`);
-  });
 });
 
 describe('unchanged', () => {
@@ -545,7 +504,7 @@ describe('unchanged', () => {
 
   it('keeps the city generator version, and the layout and life versions phase 6F raised', () => {
     expect(LIFE_VERSION).toBe(6);
-    expect(LAYOUT_VERSION).toBe(13);
+    expect(LAYOUT_VERSION).toBe(14);
     expect(GENERATOR_VERSION).toBe(6);
   });
 });

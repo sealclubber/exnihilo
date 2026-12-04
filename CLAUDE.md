@@ -47,7 +47,8 @@ vendored in `packages/worldgen` and run headless (phase 7A).
 | --- | --- |
 | Type-check and run every test | `npm run check` |
 | The viewer in a headless browser | `npm run test:viewer` |
-| Tests only | `npm test` |
+| Tests only: every test, then the cost tests one at a time | `npm test` |
+| The cost tests alone, one at a time | `npm run test:cost` |
 | Type-check only | `npm run typecheck` |
 | Build the client and start the app on one port | `npm start` |
 | Import an AFMG export into the library | `npm run import -- fixtures/afmg/lomia.json [--name <name>]` |
@@ -67,7 +68,8 @@ with the grid laying every town out). Run a single test file with
 
 | Task | Time |
 | --- | --- |
-| `npm run check` (type-check and every test) | about 5 minutes |
+| `npm run check` (type-check, every test, then the cost tests one at a time) | about 11 minutes |
+| `npm run test:cost` (the cost tests alone) | about 35 seconds |
 | `npm run test:viewer` | about 2 minutes |
 | `packages/core/test/staged-roads.test.ts` (stages 1 to 3 for all 682 settlements) | about 10 seconds |
 | `packages/core/test/staged-wall.test.ts` (stages 4 and 5 for all 682 settlements) | about 10 seconds |
@@ -364,7 +366,10 @@ centre, x east and y south; bearings are degrees clockwise from north.
 - **Tests come with the code**, in the same change. The default limit for a
   test is generous and set once, in `vitest.config.ts`; a test that measures
   cost compares against the yardstick in `packages/core/test/cost.ts`, not
-  against a number of seconds.
+  against a number of seconds, and lives in a `*.cost.test.ts` file of its
+  own: those run after every other test, one file at a time, with nothing
+  beside them (`vitest.cost.config.ts`), since a yardstick allows for a slow
+  machine but not a busy one.
 - **Pack files are for people.** Keep the explanatory comments at the top of
   each YAML file accurate when the format changes.
 - **Imports** use explicit `.ts` extensions (`.tsx` for React components); the

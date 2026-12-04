@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CATEGORY_IDS, PackError, allOccupations, parsePack } from '../src/index.ts';
 import { loadPack, readPackFiles } from '../../server/src/pack-loader.ts';
@@ -8,7 +9,7 @@ describe('the medieval pack', () => {
 
   it('loads and names itself', () => {
     expect(pack.pack.name).toBe('medieval');
-    expect(pack.pack.version).toBe('0.20.0');
+    expect(pack.pack.version).toBe('0.21.0');
   });
 
   it('has the seven categories with the base shares', () => {
@@ -68,7 +69,12 @@ describe('the medieval pack', () => {
     const ignored = Object.entries(pack.specialties.tags)
       .filter(([, treatment]) => treatment.ignore)
       .map(([tag]) => tag);
-    expect(ignored).toEqual(['slaves']);
+    // Phase 7C.1: AFMG's economy tags, which Lomia does not have, are ignored until history replaces AFMG's towns.
+    const economy = ['camels', 'clay', 'copper', 'dyes', 'game', 'gold', 'grain', 'hemp', 'honey', 'iron', 'mahogany', 'olives', 'salt', 'silk', 'stone', 'tack', 'tea', 'tobacco', 'white sand', 'wood', 'wool'];
+    expect(ignored.sort()).toEqual([...economy, 'slaves'].sort());
+    // Each is named in the file's review comment.
+    const comment = readFileSync(new URL('../../../packs/medieval/specialties.yaml', import.meta.url), 'utf8').split('\ntags:')[0]!;
+    expect(ignored.filter((tag) => !comment.includes(tag))).toEqual([]);
   });
 
   it('includes the dwarf test species, with a runesmith nobody else has', () => {
