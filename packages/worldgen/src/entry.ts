@@ -136,7 +136,7 @@ declare const AFMG_VERSION: string;
 
 async function fullDataJson(): Promise<string> {
   const { mapHistory } = await import('@/model/map-history');
-  const { Names } = await import('@/model/society/names-generator');
+  const { Names } = await import('@/model/society/names/names-generator');
   // `services/versioning.ts` brings AFMG's whole interface with it; the build reads its `VERSION` instead.
   const VERSION = AFMG_VERSION;
 

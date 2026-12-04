@@ -2,7 +2,6 @@
 
 import { GraphOverride } from "@/model/graph/graph-override";
 import { mapHistory } from "@/model/map-history";
-import { Names } from "@/model/society/names-generator";
 import { Notes } from "@/model/story/notes";
 import { Layers } from "@/renderers/layers";
 import { restoreOceanVectors } from "@/renderers/ocean-cache";
@@ -110,15 +109,12 @@ function prepareMapData(viewOnly = false): string {
   cloneEl.querySelector("#viewbox")?.removeAttribute("transform");
 
   // relief icons are stored in pack.relief, the layer holds only the currently visible ones
-  const cloneTerrain = cloneEl.querySelector("#terrain");
-  if (cloneTerrain) cloneTerrain.innerHTML = "";
+  Layers.get("relief").find(cloneEl)?.replaceChildren();
 
-  for (const group of Array.from(cloneEl.querySelectorAll("#emblems > g"))) group.innerHTML = "";
+  for (const group of Array.from(Layers.get("emblems").find(cloneEl)?.children ?? [])) group.innerHTML = "";
 
-  const cloneRuler = cloneEl.querySelector("#ruler");
-  if (cloneRuler) cloneRuler.innerHTML = ""; // always remove rulers
-  const cloneTradeAnimation = cloneEl.querySelector("#tradeAnimation");
-  if (cloneTradeAnimation) cloneTradeAnimation.innerHTML = ""; // always remove transient trade animations
+  Layers.get("rulers").find(cloneEl)?.replaceChildren(); // always remove rulers
+  Layers.get("trade").find(cloneEl)?.replaceChildren(); // always remove transient trade animations
   cloneEl.querySelector("#journeyOverlay")?.remove(); // transient journey path-editing handles
   cloneEl.querySelector("#journeyTravel")?.remove(); // transient journey travel animation
 
@@ -144,15 +140,6 @@ function prepareMapData(viewOnly = false): string {
   const deals = JSON.stringify(pack.deals || []);
   const labels = JSON.stringify(pack.addedLabels || []);
   const styleData = JSON.stringify(styles);
-
-  // store name array only if not the same as default
-  const defaultNameBases = Names.getNameBases();
-  const namesData = Names.nameBases
-    .map((b, i) => {
-      const names = defaultNameBases[i] && defaultNameBases[i].b === b.b ? "" : b.b;
-      return `${b.name}|${b.min}|${b.max}|${b.d}|${b.m}|${names}`;
-    })
-    .join("/");
 
   // round population to save space
   const pop = Array.from(pack.cells.pop).map(p => rn(p, 4));
@@ -190,7 +177,7 @@ function prepareMapData(viewOnly = false): string {
     [], // deprecated pack.cells.crossroad
     religions,
     provinces,
-    namesData,
+    "", // deprecated name bases, now options.map.nameBases
     rivers,
     "", // rulers are deprecated, use pack.measurers instead
     fonts,

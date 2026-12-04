@@ -3,7 +3,7 @@ import { DEAL_KINDS } from "@/model/economy/deals";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { Regiment } from "@/model/political/military-generator";
-import { Names } from "@/model/society/names-generator";
+import { NameBases } from "@/model/society/names/name-bases";
 import { Dates } from "@/model/story/dates";
 import { Events } from "@/model/story/events";
 import type { LayerId } from "@/renderers/layers";
@@ -112,17 +112,6 @@ const ELEMENT_PATTERNS: [RegExp, EntityType][] = [
   [/^culture(\d+)$/, "culture"],
   [/^religion(\d+)$/, "religion"],
   [/^biome(\d+)$/, "biome"]
-];
-/** Layers whose elements carry their entity's id in a data attribute */
-const DATA_TARGETS: [layer: string, attribute: string, type: EntityType][] = [
-  ["#burgIcons, #goodsBurgs", "data-id", "burg"],
-  ["#burgEmblems", "data-i", "burg"],
-  ["#provinceEmblems", "data-i", "province"],
-  ["#stateEmblems", "data-i", "state"],
-  ["#goodsIcons", "data-i", "good"],
-  ["#ice", "data-id", "ice"],
-  ["#terrain", "data-id", "relief"],
-  ["#lakes, #coastline", "data-f", "feature"]
 ];
 const REGIMENT_PATTERN = /^regiment(\d+)-(\d+)$/;
 const SEGMENT_PATTERN = /^segment(\d+)_\d+$/; // a journey segment carries its journey's note
@@ -519,7 +508,7 @@ class EntityLookup {
         return ice ? `${ice.type === "glacier" ? "Glacier" : "Iceberg"} ${id}` : "";
       },
       refs: () => this.refsOf("ice", pack.ice), // ice 0 is real
-      highlight: id => `#ice [data-id="${id}"]`,
+      highlight: id => `[data-layer=ice] [data-id="${id}"]`,
       points: ref => {
         const ice = this.byId(pack.ice, ref.id);
         const [dx, dy] = ice?.offset ?? [0, 0];
@@ -596,9 +585,9 @@ class EntityLookup {
       icon: "icon-book",
       scale: 1,
       layers: [],
-      entity: id => this.byId(Names.nameBases, id),
-      name: id => this.byId(Names.nameBases, id)?.name || "",
-      refs: () => this.refsOf("nameBase", Names.nameBases),
+      entity: id => NameBases.all[id] && { i: id, name: NameBases.all[id].name }, // a record id is the base's place in the list
+      name: id => NameBases.all[id]?.name || "",
+      refs: () => NameBases.all.map((_, id) => ({ type: "nameBase", id })),
       editor: "NamesbaseEditor"
     }
   };
@@ -715,32 +704,6 @@ class EntityLookup {
     for (const [pattern, type] of ELEMENT_PATTERNS) {
       const match = pattern.exec(elementId);
       if (match) return { type, id: +match[1] };
-    }
-    return undefined;
-  }
-
-  resolveTarget(target: Element | null): EntityRef | undefined {
-    for (
-      let element = target;
-      element && element.id !== "viewbox" && element.id !== "map";
-      element = element.parentElement
-    ) {
-      const labelType = element.getAttribute("data-label-type");
-      const type = labelType === "added" ? "addedLabel" : labelType;
-      const id = element.getAttribute("data-id");
-      if (type && id !== null && (ENTITY_TYPES as readonly string[]).includes(type)) {
-        const ref = this.parseKey(`${type}:${id}`);
-        if (ref) return ref;
-      }
-      for (const [layer, attribute, type] of DATA_TARGETS) {
-        const value = element.getAttribute(attribute);
-        const ref = value !== null && element.closest(layer) ? this.parseKey(`${type}:${value}`) : undefined;
-        if (ref) return ref;
-      }
-      const ruler = element.parentElement?.id === "ruler" ? element.parentElement : null; // measurers are drawn in order
-      if (ruler) return { type: "measurer", id: Array.from(ruler.children).indexOf(element) };
-      const ref = this.resolveElement(element.id);
-      if (ref) return ref;
     }
     return undefined;
   }

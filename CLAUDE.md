@@ -84,7 +84,7 @@ the server. Run `npm run check` before calling any task done.
 | Path | Holds | May depend on |
 | --- | --- | --- |
 | `packages/core` | World format, AFMG importer, setting pack format, city generator, layout format and generators, daily life, outsiders, the avatar | Nothing in this repository; `d3-delaunay` and `clipper2-ts` |
-| `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` at commit `2d95440`, the headless wrapper and its bundle; makes a world from a seed and options | `core` |
+| `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` at commit `2f7c774` (1.161.0), the headless wrapper and its bundle; makes a world from a seed and options | `core` |
 | `packages/server` | The library of worlds and its trash, the open world, drafts in a worker thread, edits, SQLite storage, pack loader, commands, world clock, the avatar's state, HTTP API | `core`, `worldgen` |
 | `packages/client` | The app (React): library, trash, new world, editing, and the world view (world map, city inspector, living town map) | `core`, for types only; `react` |
 | `packs/medieval` | The first setting pack, as YAML | n/a |
