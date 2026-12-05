@@ -20,6 +20,12 @@ each decoupled from the next as the town generator is from the world:
 2. **Generate its history.**
 3. **History creates the population centres:** settlements, states and cultures.
 
+Phase H1 (`sim-h1.md`, `docs/history-design.md`) built the first version of
+steps 2 and 3: a world made with a run-to year gets its towns, states and
+cultures from history (`packages/core/src/history`, by the pack's
+`history.yaml`), and AFMG's later steps lay routes, provinces and religions
+around them. A world made without one is made by AFMG alone, as before.
+
 **AFMG is a quarry, not a format.** The terrain generator is lifted from Azgaar's
 Fantasy Map Generator (AFMG) because it is open source and the work is done. It is
 vendored in `packages/worldgen` and run headless (phase 7A).
@@ -85,7 +91,7 @@ the server. Run `npm run check` before calling any task done.
 
 | Path | Holds | May depend on |
 | --- | --- | --- |
-| `packages/core` | World format, AFMG importer, setting pack format, city generator, layout format and generators, daily life, outsiders, the avatar | Nothing in this repository; `d3-delaunay` and `clipper2-ts` |
+| `packages/core` | World format, AFMG importer, setting pack format, history (`history/`, phase H1), city generator, layout format and generators, daily life, outsiders, the avatar | Nothing in this repository; `d3-delaunay` and `clipper2-ts` |
 | `packages/worldgen` | AFMG's generator, vendored untouched in `vendor/afmg/` at commit `2f7c774` (1.161.0), the headless wrapper and its bundle; makes a world from a seed and options | `core` |
 | `packages/server` | The library of worlds and its trash, the open world, drafts in a worker thread, edits, SQLite storage, pack loader, commands, world clock, the avatar's state, HTTP API | `core`, `worldgen` |
 | `packages/client` | The app (React): library, trash, new world, editing, and the world view (world map, city inspector, living town map) | `core`, for types only; `react` |
@@ -140,8 +146,10 @@ enforce them. Do not weaken that test to make a change pass.
     and 6F (`sim-6e.md`, `sim-6f.md`), makes every town. A generator may be
     replaced; the format will not.
 
-13. **Nothing is stepped.** A resident's whereabouts are a pure function of
-    game time: a day plan is derived from the person, the day number, the
+13. **Nothing is stepped.** (History is the exception: it is stepped once, a
+    year at a time, when a world is made, and its result is stored with the
+    world. This rule is about residents, outsiders and the avatar.) A
+    resident's whereabouts are a pure function of game time: a day plan is derived from the person, the day number, the
     city, the layout, the pack and a seed, and a position is a plan plus a
     game time. There is no tick that moves people. If you find yourself
     updating a position from the previous position, stop.
@@ -151,7 +159,8 @@ enforce them. Do not weaken that test to make a change pass.
 15. **`core` never reads a clock.** Game time is always an argument. The
     world clock lives in `server`. The clock and the avatar are the only
     state stored besides the world itself (imported or generated, then
-    changed only by edits) and its edit log.
+    changed only by edits) and its edit log. A world's history, if it has one,
+    is part of the world: written once when it is made, never edited.
 16. **The client stays thin.** It moves dots along the trips it was sent,
     shows the outside stays it was sent at their points, moves the avatar
     along the path it was sent, and shows a clock. It does not plan, choose,
