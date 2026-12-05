@@ -66,7 +66,13 @@ port 3001: open `http://<that machine>:3001/`. The app opens on the
 From there:
 
 - **New world** makes a world from a seed and options and shows it before it
-  is kept (see below).
+  is kept (see below). Give it a run-to year (with presets of 300 and 1,000)
+  and the cultures of each people, and history makes its towns, states and
+  cultures; the preview says what history came to. A world made so has a
+  **year slider** along the top of its map: drag it, or press Play, to see
+  the towns that stood in each year, sized by their people then, and the land
+  each state held. The server works out every year from the snapshot at or
+  before it.
 - **Open** opens a world for everyone viewing this server. **Edit** changes
   its details and names. **Copy** saves a copy. **Delete** moves it to the
   **trash**, with an Undo.
@@ -152,6 +158,27 @@ the pins a browser keeps ignored, so the same three choices always make the
 same world. It takes about 2 s at 20,000 points. The first run builds AFMG's
 bundle (`packages/worldgen/dist/afmg.mjs`, built, not committed).
 
+### With a history (phase H1)
+
+```sh
+npm run world -- --seed 1127 --template continents --points 10000 --run-to 600 [--peoples human:4,orc:3,dwarf:3,elf:3]
+```
+
+With `--run-to`, the towns, states and cultures come from history in place
+of AFMG's (`packages/core/src/history`, by the pack's `history.yaml`). Each
+culture founds a capital on the best land for its people at year 0; then,
+every year to the run-to year, towns claim the land around them, grow toward
+what it feeds, suffer strife, and send settlers to the best unclaimed land
+within reach. AFMG's later steps then lay routes, provinces and religions
+around the towns history placed, and name them from each culture's name base.
+`--peoples` says how many cultures each people of the pack gets; without it
+the pack's first people (human) gets as many as AFMG rolls states. The
+command prints what history came to: towns, states, land claimed, the
+largest town and each people's share. The world keeps its history (the
+settings it was run with, its towns, chronicle and a snapshot every
+`snapshotEvery` years), and each settlement its founding year. A world made
+without `--run-to` is made by AFMG alone, as before.
+
 AFMG's history layer (wars, regiments, zones, journeys) and coats of arms are
 made but not read: the importer reads the terrain, the settlements, the
 states, provinces, cultures, religions, rivers and routes. A state of a world
@@ -193,11 +220,11 @@ and the library, drafts and edits answer 409.
 | `POST /api/worlds/world-3/edits` with one edit or a list | Applies them all or none, stores them and logs them. `{"kind": "world-info", "name": "…", "currentYear": 900, "eraName": "…"}` or `{"kind": "rename", "entityId": "settlement-641", "name": "…"}` (a state or province may also take `fullName`) |
 | `GET /api/worlds/world-3/edits` | The edit log, newest first, in pages |
 | `GET /api/worlds/world-3/names` | The world's details, and its settlements, states, provinces, religions and rivers with their names |
-| `GET /api/worldgen/options` | What the new-world form offers: templates, ranges, the usual size, sizes with their cost |
+| `GET /api/worldgen/options` | What the new-world form offers: templates, ranges, the usual size, sizes with their cost; and, when the pack has a history file, its peoples and the run-to presets |
 | `GET /api/worldgen/seed` | A fresh seed |
-| `POST /api/drafts` with world options | Starts a draft, discarding any there was; options are checked first and refused by name. Answers 202 |
+| `POST /api/drafts` with world options | Starts a draft, discarding any there was; options are checked first and refused by name. Answers 202. With `runTo` (and optionally `peoples`, such as `{"human": 6, "orc": 3}`), history makes the towns, states and cultures |
 | `GET /api/drafts/current` | The draft's state (`generating`, `importing`, `ready`, `failed` with why) and seconds; `null` when there is none |
-| `GET /api/drafts/draft-1/map`, `/summary` | A ready draft's map (as `/api/map`) and its counts, warnings and every option as used |
+| `GET /api/drafts/draft-1/map`, `/summary` | A ready draft's map (as `/api/map`) and its counts, warnings and every option as used; for a history, what it came to: towns, states, land claimed, the largest town, and each people's cultures, towns and share of the land |
 | `POST /api/drafts/draft-1/keep` with `{"name": "…", "open": true}` | Keeps it in the library and, by default, opens it |
 | `DELETE /api/drafts/draft-1` | Discards it |
 
@@ -205,8 +232,10 @@ and the library, drafts and edits answer 409.
 
 | Request | Returns |
 | --- | --- |
-| `GET /api/world` | The world summary: name, year, era, map size, entity counts |
+| `GET /api/world` | The world summary: name, year, era, map size, entity counts; for a world with a history, its run-to year and the years it kept a snapshot of |
 | `GET /api/map` | The map geometry: cells, states, rivers, routes, settlement markers |
+| `GET /api/history` | A world's history: its run-to year and snapshot years. 404 for a world made without one |
+| `GET /api/history/300` | The world as it stood in that year, at the snapshot at or before it: each cell's state by number, in the order of the map's cells (0 for none), and the settlements that existed with their people then. The server works out the cells by history's claim search |
 | `GET /api/settlements` | The list of settlements |
 | `GET /api/settlements/settlement-641` | One settlement's brief, which says for each route exit the settlement it leads to |
 | `GET /api/settlements/settlement-641/draw` | The settlement's draw with its breakdown by term, the travellers its rules expect in a day, and whether it has a visitors' quarter |
@@ -383,6 +412,7 @@ numbers.
 | `avatar.yaml` | The avatar's walking speed and how far it perceives |
 | `display.yaml` | The colour each role is drawn in: one per workforce category, one each for keeping house and not working, and optionally single occupations; and one for each kind of traveller and one for vagrants |
 | `travellers.yaml` | Optional. A settlement's draw (a weight per flag and status, a term for population, a term for specialties, a floor); what outsiders do in town (`visits`); the kinds of traveller (how many arrive and what that depends on, party size, nights, hours, lodging, how they leave, their visits); and vagrants (their share, where they sleep, what they do). Without the file a pack has no outsiders |
+| `history.yaml` | Optional (phase H1). The peoples a world's cultures belong to (species, name bases, growth, strife, settling block), how each settling block scores and crosses land by biome, height, river and coast, and the numbers of the yearly loop: capitals, claim, founding, sea relief, strife, snapshots. Without the file a pack has no history, and worlds are made by AFMG alone |
 | `rounds.yaml` | Rounds, for work done on foot: the share of a shift spent on them, how many stops and how long, how far they range, and whether a stop is a point on a street or a building of given types |
 | `shifts.yaml` | Named shifts: start, end, whether worked on rest days and, if so, the share on duty. One is the default. Shifts also decide when each building is open |
 | `visits.yaml` | Whether places keep opening hours (`openingHours`), and each kind of visit: who makes it, on which days and `weekdays`, how likely, when, for how long, to which building types or to `home`, and whether it is spent `outside` |

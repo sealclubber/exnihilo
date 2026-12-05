@@ -1,0 +1,198 @@
+# History: how a world's towns, states and cultures come about (phase H1).
+#
+# When a world is made with a run-to year, history is run forward on the
+# finished terrain one year at a time, from year 0 to that year, and the towns
+# it leaves are the world's settlements. Without this file a pack has no
+# history, and worlds are made as before.
+#
+# Year 0: each culture founds one capital on the best land for its people.
+# Then every year, in this order:
+#   claim   each town holds the land it can reach for a crossing cost that
+#           grows a little with its population (`claim`); a cell two towns
+#           reach goes to the one that reaches it more cheaply. What a town's
+#           land can feed is its capacity.
+#   grow    each town grows toward its capacity at its people's `growth`,
+#           slowing as it nears it.
+#   strife  each state may suffer a strife (`strife` per people, and below):
+#           the towns of one region lose people and found nothing for a while.
+#   found   a crowded town sends settlers to the best unclaimed land within
+#           reach. A state that wanted land and found none comes to cross
+#           water more cheaply (`seaRelief`).
+#
+# EVERY NUMBER HERE IS A STARTING VALUE, to be tuned by watching the year
+# slider. They come from the prototype (`docs/prototypes/h1_settling.py`).
+#
+# PEOPLES OTHER THAN HUMAN ARE PLACEHOLDERS, for review: orc, dwarf, gnome,
+# elf and drow have history numbers and name bases, but name `human` as their
+# species, so their towns are made with human households until those species
+# are written in species.yaml.
+
+# The peoples a world's cultures can belong to. A culture is a people paired
+# with one of its name bases, which its own name and its towns' names are made
+# from.
+#   names      the name bases its cultures may use: AFMG's, by ID
+#   growth     yearly growth of a town far below its capacity (0.01 is 1%)
+#   strife     chance in a year that a state of this people with
+#              `strife.towns` towns suffers a strife; it scales with the
+#              state's number of towns, up to `strife.most`
+#   settling   which of the settling blocks below this people uses
+peoples:
+  human:
+    name: Human
+    species: human
+    names: [english, gothic, roman, human-generic]
+    growth: 0.010
+    strife: 0.030
+    settling: standard
+  orc:
+    name: Orc
+    species: human
+    names: [orc]
+    growth: 0.014
+    strife: 0.075
+    settling: standard
+  dwarf:
+    name: Dwarf
+    species: human
+    names: [dwarven]
+    growth: 0.008
+    strife: 0.015
+    settling: standard
+  gnome:
+    name: Gnome
+    species: human
+    names: [gnome]
+    growth: 0.008
+    strife: 0.015
+    settling: standard
+  elf:
+    name: Elf
+    species: human
+    names: [quenya, sindarin]
+    growth: 0.006
+    strife: 0.006
+    settling: standard
+  drow:
+    name: Drow
+    species: human
+    names: [dark-elven]
+    growth: 0.006
+    strife: 0.006
+    settling: standard
+
+# How a people scores land and what it costs them to cross it. A block per
+# way of settling; each people names one, so that dwarves can be given a
+# block that likes mountains.
+#
+# A cell's score is its biome's habitability, times how close its temperature
+# is to the best, times the river, coast, hills and mountains multipliers
+# that apply. Settlers take the unclaimed cell with the best score divided by
+# (1 + crossing cost to it / founding.distance).
+#   habitability   by biome name; 0 is never settled
+#   temperature    degrees Celsius: best is the range at full score; the score
+#                  falls to nothing `falloff` degrees outside it
+#   river          multiplier at full flow (`fullFlux` or more); a smaller
+#                  river gives a share of the bonus by its flow, never under
+#                  `leastShare`
+#   coast          multiplier on a coastal cell
+#   hills          multiplier from height `from` up (heights are 0 to 100;
+#                  20 is the shore); mountains likewise, and they win
+#   leastScore     the least score a town can stand on
+#   crossing       cost of entering a cell: its biome's cost, plus `perHeight`
+#                  for each unit of height above the shore; `water` for a
+#                  cell of sea or lake
+settling:
+  standard:
+    habitability:
+      Marine: 0
+      Hot desert: 4
+      Cold desert: 10
+      Savanna: 22
+      Grassland: 30
+      Tropical seasonal forest: 50
+      Temperate deciduous forest: 100
+      Tropical rainforest: 80
+      Temperate rainforest: 90
+      Taiga: 12
+      Tundra: 4
+      Glacier: 0
+      Wetland: 12
+    temperature: {best: {min: 8, max: 24}, falloff: 18}
+    river: {multiplier: 1.6, fullFlux: 120, leastShare: 0.25}
+    coast: 1.15
+    hills: {from: 35, multiplier: 0.75}
+    mountains: {from: 50, multiplier: 0.35}
+    leastScore: 6
+    crossing:
+      biomes:
+        Marine: 10
+        Hot desert: 200
+        Cold desert: 150
+        Savanna: 60
+        Grassland: 50
+        Tropical seasonal forest: 70
+        Temperate deciduous forest: 70
+        Tropical rainforest: 80
+        Temperate rainforest: 90
+        Taiga: 200
+        Tundra: 1000
+        Glacier: 5000
+        Wetland: 150
+      perHeight: 6
+      water: 600
+
+# For every people.
+
+# People that one unit of score feeds on one unit of a cell's area.
+density: 0.25
+
+# smallestTown   no town falls below this many people
+# leastCapacity  a town's capacity is never taken as less than this
+smallestTown: 250
+leastCapacity: 50
+
+# Year 0. Capitals start at `startShare` of their land's capacity, and stand
+# at least `spacing` of the map's diagonal apart; when there is no room for
+# all, the spacing is halved until there is.
+capitals: {startShare: 0.5, spacing: 0.12}
+
+# How far a town's land reaches, in crossing cost: base + perSqrtPopulation
+# times the square root of its population (never taken as less than
+# `leastPopulation`), up to `most`.
+claim: {base: 260, perSqrtPopulation: 1.5, leastPopulation: 400, most: 520}
+
+# When and where settlers go.
+#   crowded       a town sends settlers once it holds this share of its capacity
+#   leastTown     and has at least this many people
+#   settlers      a share of the town's people, at least `least`
+#   wait          years between foundings; doubled after each search that
+#                 found no land, up to `most`, and back to `years` after one
+#                 that did
+#   reach         settlers look this far, in crossing cost
+#   distance      a site's score is divided by (1 + cost to reach it / this)
+founding:
+  crowded: 0.6
+  leastTown: 1000
+  settlers: {share: 0.25, least: 250}
+  wait: {years: 5, most: 80}
+  reach: 1200
+  distance: 400
+
+# Each year a state wanted land and found none makes crossing water cheaper
+# for it by `perYear` of the full cost, down to `floor` of it.
+seaRelief: {perYear: 0.02, floor: 0.08}
+
+# A strife strikes one town of the state, drawn at random; every town of the
+# state within `radius` of the map's diagonal of it loses a share of its
+# people drawn between `loss.min` and `loss.max`, and founds nothing for
+# `pauseYears`. Each people's `strife` above is the chance for a state of
+# `towns` towns.
+strife:
+  towns: 20
+  most: 0.5
+  radius: 0.07
+  loss: {min: 0.15, max: 0.35}
+  pauseYears: 20
+
+# Who held what is kept every so many years, for the year slider.
+snapshotEvery: 10

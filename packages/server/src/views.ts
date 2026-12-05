@@ -1,10 +1,11 @@
 /**
  * Builds the API's response bodies from a world. Pure: no storage, no HTTP.
  */
-import type { ImportReport, MapGeometry, Point, SettlementListItem, World, WorldSummary } from '@worldsim/core';
+import type { HistoryOverview, HistoryPreview, ImportReport, MapGeometry, Point, SettlementListItem, World, WorldSummary } from '@worldsim/core';
 
 export function worldSummary(world: World, report: ImportReport): WorldSummary {
-  return { info: world.info, counts: report.counts };
+  const history = historyOverview(world);
+  return { info: world.info, counts: report.counts, ...(history && { history }) };
 }
 
 export function settlementList(world: World): SettlementListItem[] {
@@ -48,4 +49,30 @@ export function mapGeometry(world: World): MapGeometry {
     })),
     settlements: settlementList(world),
   };
+}
+
+/** What a world's history came to, for the draft preview; `undefined` for a world without one. */
+export function historyPreview(world: World): HistoryPreview | undefined {
+  const history = world.history;
+  if (!history) return undefined;
+  const largest = world.settlements.reduce((best, brief) => (brief.population > best.population ? brief : best), world.settlements[0]!);
+  const peoples = Object.entries(history.settings.peoples).flatMap(([id, people]) => {
+    const cultures = history.cultures.filter((culture) => culture.people === id).length;
+    if (cultures === 0) return [];
+    const towns = history.towns.filter((town) => history.cultures[town.culture]!.people === id).length;
+    return [{ id, name: people.name, cultures, towns, share: history.shares.byPeople[id] ?? 0 }];
+  });
+  return {
+    runTo: history.runTo,
+    towns: history.towns.length,
+    states: history.cultures.length,
+    claimed: history.shares.claimed,
+    largest: { id: largest.id, name: largest.name, population: largest.population, people: largest.culture.people ?? '' },
+    peoples,
+  };
+}
+
+/** A world's history for the year slider; `undefined` for a world without one. */
+export function historyOverview(world: World): HistoryOverview | undefined {
+  return world.history && { runTo: world.history.runTo, years: world.history.snapshots.map((snapshot) => snapshot.year) };
 }

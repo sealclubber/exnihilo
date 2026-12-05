@@ -52,6 +52,7 @@ import { Drafts, type DraftsOptions } from './drafts.ts';
 import { WorldHost } from './host.ts';
 import { LibraryError } from './library.ts';
 import { WorldSession } from './session.ts';
+import { historyOverview } from './views.ts';
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -126,7 +127,7 @@ export interface ServerOptions {
 }
 
 /** Routes that serve the open world, and answer 409 when none is open. */
-const WORLD_ROUTES = /^\/api\/(world|map|settlements|clock|avatar)(\/|\?|$)/;
+const WORLD_ROUTES = /^\/api\/(world|map|history|settlements|clock|avatar)(\/|\?|$)/;
 const NO_WORLD = 'no world is open; open one from /api/worlds';
 
 /**
@@ -136,7 +137,7 @@ const NO_WORLD = 'no world is open; open one from /api/worlds';
 export function buildServer(host: WorldHost, pack: SettingPack, options: ServerOptions = {}): FastifyInstance {
   const app = Fastify({ bodyLimit: MAX_UPLOAD });
   if (options.client !== undefined) void app.register(fastifyStatic, { root: options.client, prefix: '/' });
-  const drafts = new Drafts(host, options.drafts);
+  const drafts = new Drafts(host, { ...(pack.history && { history: pack.history }), ...options.drafts });
   app.addHook('onClose', async () => drafts.shutDown());
   // For tests: how many draft workers are running.
   app.decorate('drafts', drafts);
@@ -274,6 +275,18 @@ export function buildServer(host: WorldHost, pack: SettingPack, options: ServerO
   app.get('/api/world', (_request, reply) => reply.type(json).send(s().summary));
   app.get('/api/map', (_request, reply) => reply.type(json).send(s().geometry));
   app.get('/api/pack', (_request, reply) => reply.type(json).send(labels));
+  // The year slider (phase H1): the years a world's history kept, and the world as it stood in one of them.
+  const NO_HISTORY = 'this world has no history: it was made without a run-to year';
+  app.get('/api/history', (_request, reply) => {
+    const overview = historyOverview(s().world);
+    return overview ? reply.send(overview) : send(reply, 404, NO_HISTORY);
+  });
+  app.get<{ Params: { year: string } }>('/api/history/:year', (request, reply) => {
+    const year = Number(request.params.year);
+    if (!Number.isInteger(year) || year < 0) return send(reply, 400, `the year must be a whole number of 0 or more, but is "${request.params.year}"`);
+    const frame = s().historyAt(year);
+    return frame ? reply.send(frame) : send(reply, 404, NO_HISTORY);
+  });
   app.get('/api/settlements', (_request, reply) => reply.type(json).send(s().settlements));
   app.get<{ Params: { id: string } }>('/api/settlements/:id', (request, reply) => {
     const brief = s().briefs.get(request.params.id);

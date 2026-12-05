@@ -19,9 +19,10 @@ import type { Notify } from './types.ts';
 /** How often a draft being made is asked after, in milliseconds. */
 const POLL_EVERY = 250;
 
-/** The form's fields as typed: an empty field is random. */
-type Fields = Record<'name' | 'seed' | 'template' | 'points' | 'width' | 'height' | 'equator' | 'northPole' | 'southPole' | 'precipitation' | 'states' | 'cultures' | 'towns', string>;
-const EMPTY: Fields = { name: '', seed: '', template: '', points: '', width: '', height: '', equator: '', northPole: '', southPole: '', precipitation: '', states: '', cultures: '', towns: '' };
+/** The form's fields as typed: an empty field is random. `runTo` empty makes a world without history; `peoples` holds each people's count. */
+type TextKey = 'name' | 'seed' | 'template' | 'points' | 'width' | 'height' | 'equator' | 'northPole' | 'southPole' | 'precipitation' | 'states' | 'cultures' | 'towns' | 'runTo';
+type Fields = Record<TextKey, string> & { peoples: Record<string, string> };
+const EMPTY: Fields = { name: '', seed: '', template: '', points: '', width: '', height: '', equator: '', northPole: '', southPole: '', precipitation: '', states: '', cultures: '', towns: '', runTo: '', peoples: {} };
 
 /** The options the fields ask for. A number field that does not read as a number is sent as typed, for the server to refuse by name. */
 export function optionsOf(fields: Fields): WorldOptions {
@@ -40,13 +41,23 @@ export function optionsOf(fields: Fields): WorldOptions {
     if (given !== undefined) temperature[key] = given;
   }
   if (Object.keys(temperature).length > 0) options.temperature = temperature;
+  const runTo = value(fields.runTo);
+  if (runTo !== undefined) {
+    options.runTo = runTo;
+    const peoples = Object.fromEntries(Object.entries(fields.peoples).flatMap(([id, text]) => (value(text) === undefined ? [] : [[id, value(text)]])));
+    if (Object.keys(peoples).length > 0) options.peoples = peoples;
+  }
   return options as WorldOptions;
 }
 
+/** Keys of the resolved options a row of the preview can pin. */
+type PinKey = Exclude<keyof ResolvedWorldOptions, 'temperature' | 'peoples'> | 'equator' | 'northPole' | 'southPole' | 'peoples';
+
 /** The fields that pin a resolved option. */
-function pinned(fields: Fields, key: keyof ResolvedWorldOptions | 'equator' | 'northPole' | 'southPole', options: ResolvedWorldOptions): Fields {
+function pinned(fields: Fields, key: PinKey, options: ResolvedWorldOptions): Fields {
   if (key === 'equator' || key === 'northPole' || key === 'southPole') return { ...fields, [key]: String(options.temperature[key]) };
-  return { ...fields, [key]: String(options[key as Exclude<keyof ResolvedWorldOptions, 'temperature'>]) };
+  if (key === 'peoples') return { ...fields, peoples: Object.fromEntries(Object.entries(options.peoples ?? {}).map(([id, count]) => [id, String(count)])) };
+  return { ...fields, [key]: String(options[key] ?? '') };
 }
 
 type Stage =
@@ -177,8 +188,8 @@ function Field({ label, children, random, onRandom }: { label: string; children:
 
 function OptionsForm(props: { form: WorldOptionsForm; fields: Fields; setFields: (fields: Fields) => void; busy: boolean; onGenerate: () => void; refused: string | undefined }) {
   const { form, fields, setFields } = props;
-  const set = (key: keyof Fields) => (value: string) => setFields({ ...fields, [key]: value });
-  const text = (key: keyof Fields, label: string, placeholder = 'random', range?: { min: number; max: number }) => (
+  const set = (key: TextKey) => (value: string) => setFields({ ...fields, [key]: value });
+  const text = (key: TextKey, label: string, placeholder = 'random', range?: { min: number; max: number }) => (
     <Field label={label} random={fields[key] === ''} onRandom={() => set(key)('')}>
       <input
         aria-label={label}
@@ -244,6 +255,7 @@ function OptionsForm(props: { form: WorldOptionsForm; fields: Fields; setFields:
         {text('cultures', 'Cultures', 'random', ranges.cultures)}
         {text('towns', 'Towns besides capitals', 'as many as the land supports', ranges.towns)}
       </fieldset>
+      {form.history && <HistoryFields history={form.history} fields={fields} setFields={setFields} ranges={ranges} />}
       {props.refused && <p className="error">{props.refused}</p>}
       <div className="form-actions">
         <button type="submit" className="primary" disabled={props.busy}>
@@ -257,20 +269,101 @@ function OptionsForm(props: { form: WorldOptionsForm; fields: Fields; setFields:
   );
 }
 
+/**
+ * A run-to year, with its presets, and how many cultures each people gets. With a year, history makes the towns,
+ * states and cultures, and the three fields above are not used.
+ */
+function HistoryFields(props: { history: NonNullable<WorldOptionsForm['history']>; fields: Fields; setFields: (fields: Fields) => void; ranges: WorldOptionsForm['ranges'] }) {
+  const { history, fields, setFields, ranges } = props;
+  const first = history.peoples[0]?.id;
+  return (
+    <fieldset className="history-fields">
+      <legend>History</legend>
+      <p className="hint">With a run-to year, history founds the towns, states and cultures, year by year, in place of AFMG's. Leave it empty for a world as before.</p>
+      <Field label="Run to year" random={fields.runTo === ''} onRandom={() => setFields({ ...fields, runTo: '' })}>
+        <input
+          aria-label="Run to year"
+          value={fields.runTo}
+          placeholder="no history"
+          inputMode="numeric"
+          title={`${number(ranges.runTo.min)} to ${number(ranges.runTo.max)}`}
+          onChange={(event) => setFields({ ...fields, runTo: event.target.value })}
+        />
+        {history.presets.map((year) => (
+          <button key={year} type="button" className="preset" aria-label={`Run to year ${year}`} onClick={() => setFields({ ...fields, runTo: String(year) })}>
+            {number(year)}
+          </button>
+        ))}
+      </Field>
+      {fields.runTo.trim() !== '' &&
+        history.peoples.map((people) => (
+          <Field
+            key={people.id}
+            label={`${people.name} cultures`}
+            random={(fields.peoples[people.id] ?? '') === ''}
+            onRandom={() => setFields({ ...fields, peoples: { ...fields.peoples, [people.id]: '' } })}
+          >
+            <input
+              aria-label={`${people.name} cultures`}
+              value={fields.peoples[people.id] ?? ''}
+              placeholder={Object.values(fields.peoples).some((text) => text.trim() !== '') ? '0' : people.id === first ? 'as many as states' : '0'}
+              inputMode="numeric"
+              title={`${number(ranges.culturesPerPeople.min)} to ${number(ranges.culturesPerPeople.max)}`}
+              onChange={(event) => setFields({ ...fields, peoples: { ...fields.peoples, [people.id]: event.target.value } })}
+            />
+          </Field>
+        ))}
+    </fieldset>
+  );
+}
+
+/** What history came to, for a draft made with a run-to year. */
+function HistorySummary({ history }: { history: NonNullable<DraftSummary['history']> }) {
+  const share = (value: number) => `${(value * 100).toFixed(1)}%`;
+  return (
+    <div className="history-summary">
+      <p>
+        History to year {number(history.runTo)}: {number(history.towns)} towns in {number(history.states)} states, {share(history.claimed)} of habitable land claimed. Largest town:{' '}
+        {history.largest.name}, {number(history.largest.population)} people.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>People</th>
+            <th>Cultures</th>
+            <th>Towns</th>
+            <th>Land</th>
+          </tr>
+        </thead>
+        <tbody>
+          {history.peoples.map((people) => (
+            <tr key={people.id}>
+              <th>{people.name}</th>
+              <td>{number(people.cultures)}</td>
+              <td>{number(people.towns)}</td>
+              <td>{share(people.share)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Ready(props: {
   stage: Extract<Stage, { kind: 'ready' }>;
   form: WorldOptionsForm;
   onKeep: (name: string) => void;
   onRegenerate: () => void;
   onDiscard: () => void;
-  onPin: (key: keyof ResolvedWorldOptions | 'equator' | 'northPole' | 'southPole') => void;
+  onPin: (key: PinKey) => void;
 }) {
   const { summary, map, status } = props.stage;
   const [name, setName] = useState(summary.name);
   useEffect(() => setName(summary.name), [summary.name]);
   const { options, counts } = summary;
   const templateName = props.form.templates.find((template) => template.id === options.template)?.name ?? options.template;
-  const rows: Array<[keyof ResolvedWorldOptions | 'equator' | 'northPole' | 'southPole', string, string]> = [
+  const rows: Array<[PinKey, string, string]> = [
     ['seed', 'Seed', options.seed],
     ['template', 'Heightmap', templateName],
     ['points', 'Size', `${number(options.points)} points`],
@@ -283,6 +376,12 @@ function Ready(props: {
     ['states', 'States', number(options.states)],
     ['cultures', 'Cultures', number(options.cultures)],
     ['towns', 'Towns besides capitals', options.towns === props.form.ranges.towns.max ? 'as many as the land supports' : number(options.towns)],
+    ...(options.runTo !== undefined
+      ? ([
+          ['runTo', 'Run to year', number(options.runTo)],
+          ['peoples', 'Cultures by people', Object.entries(options.peoples ?? {}).map(([id, count]) => `${props.form.history?.peoples.find((people) => people.id === id)?.name ?? id} ${count}`).join(', ')],
+        ] as Array<[PinKey, string, string]>)
+      : []),
   ];
   return (
     <div className="ready">
@@ -291,6 +390,7 @@ function Ready(props: {
         Made in {status.seconds.toFixed(1)} s: {number(counts.cells)} cells, {number(counts.rivers)} rivers, {number(counts.settlements)} settlements, {number(counts.states)} states
         {summary.warnings.length > 0 && `, ${number(summary.warnings.length)} import warnings`}.
       </p>
+      {summary.history && <HistorySummary history={summary.history} />}
       <div className="keep">
         <label>
           Name <input aria-label="Name to keep it under" value={name} onChange={(event) => setName(event.target.value)} />

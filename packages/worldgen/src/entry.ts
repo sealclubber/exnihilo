@@ -43,6 +43,25 @@ function mergeInto(target: Record<string, unknown>, source: Record<string, unkno
   }
 }
 
+/**
+ * History's result, as the wrapper hands it to AFMG's later steps (phase H1). Cultures and states are numbered from 1
+ * in AFMG's way, 0 being none: culture `k + 1` is `cultures[k]`, and in H1 state `k + 1` is culture `k + 1`'s.
+ */
+export interface Handover {
+  /** A name base's ID, and the cell of the culture's capital. */
+  cultures: Array<{ base: string; center: number }>;
+  /** Capitals first, in their states' order; whole people. */
+  towns: Array<{ cell: number; population: number; state: number; capital: boolean }>;
+  /** Each cell's state, 0 for none. */
+  cellState: ArrayLike<number>;
+}
+
+/**
+ * Called once AFMG's terrain steps are done, with its `pack`, `grid` and `options` as they stand: returns the history
+ * to hand over. The wrapper's caller supplies it; the bundle knows nothing of history.
+ */
+export type HistoryHook = (made: { pack: any; grid: any; options: any }) => Handover | Promise<Handover>;
+
 /** How the options are made: AFMG's defaults, or what a new map in AFMG rolls from the seed. */
 export interface Settings {
   /**
@@ -51,9 +70,14 @@ export interface Settings {
    * options are merged over AFMG's bare defaults, which is right for saved settings, such as an export's.
    */
   roll?: boolean;
+  /**
+   * Make the towns, cultures and states from a history in place of AFMG's (`runWithHistory`). Without it AFMG's whole
+   * pipeline runs, as before.
+   */
+  history?: HistoryHook;
 }
 
-async function run(given: PartialOptions, { roll = false }: Settings): Promise<Generated> {
+async function run(given: PartialOptions, { roll = false, history }: Settings): Promise<Generated> {
   const original = Math.random;
   try {
     // 2. Nothing of the last world is left.
@@ -96,8 +120,9 @@ async function run(given: PartialOptions, { roll = false }: Settings): Promise<G
     // loaded: without this, an export would list the bases of every world made before it in this process.
     const { NameBases } = await import('@/model/society/names/name-bases');
     await NameBases.loadAll();
-    // 6. The whole pipeline.
-    await GenerationPipeline.run({});
+    // 6. The whole pipeline, or with history's towns in place of AFMG's.
+    if (history) await runWithHistory(history);
+    else await GenerationPipeline.run({});
     // 6a. From AFMG 1.160 the pipeline names the map and its era (`model/story/lore.ts`), after the options are set,
     // keeping them only where a user pinned them, and pins are ignored here. A name or an era given is kept, as a
     // pinned one is in AFMG. The step works out both either way, in a random stream of its own, so nothing else moves.
@@ -114,6 +139,147 @@ async function run(given: PartialOptions, { roll = false }: Settings): Promise<G
   } finally {
     // 8. The seeded generator must not outlive the call.
     Math.random = original;
+  }
+}
+
+/** AFMG's steps that the history run replaces with its own. */
+export const REPLACED_STEPS = ['cultures', 'culturesExpand', 'burgs'] as const;
+/** The history run's own steps, besides AFMG's. */
+export const ADDED_STEPS = ['history', 'historyCultures', 'historyBurgs', 'assignPorts', 'capitalNames', 'historyStates', 'statePoles', 'stateNeighbors', 'burgFeatures', 'handoverCheck'] as const;
+
+/** The step IDs of AFMG's generation pipeline, in its order. `steps` is private in its TypeScript; it is read, not changed. */
+export async function afmgStepIds(): Promise<string[]> {
+  const { GenerationPipeline } = await import('@/model/generation-pipeline');
+  return (GenerationPipeline as unknown as { steps: Array<{ id: string }> }).steps.map((step) => step.id);
+}
+
+/** The step IDs of the history run, in its order. */
+export async function historyStepIds(): Promise<string[]> {
+  return (await historySteps(async () => ({ cultures: [], towns: [], cellState: [] }))).map((step) => step.id);
+}
+
+/**
+ * AFMG's pipeline with history's towns, cultures and states in place of its own (phase H1), ported from
+ * `docs/prototypes/h1-afmg-handover.ts`: its steps to `rankCells`, then history's cultures, its name steps, history's
+ * towns as burgs, its states with history's borders laid over them, and the rest of its pipeline, every town locked
+ * so that AFMG leaves its population and features alone. A step AFMG adds in a later version fails the test that
+ * compares this list with its own (`worldgen/test/history.test.ts`), not a world.
+ */
+async function historySteps(hook: HistoryHook): Promise<Array<{ id: string; run: () => unknown }>> {
+  const { GenerationPipeline } = await import('@/model/generation-pipeline');
+  const afmg = new Map((GenerationPipeline as unknown as { steps: Array<{ id: string; run: (context: object) => unknown }> }).steps.map((step) => [step.id, step]));
+  const { Cultures } = await import('@/model/society/cultures-generator');
+  const { Burgs } = await import('@/model/political/burgs-generator');
+  const { States } = await import('@/model/political/states-generator');
+  const { Toponyms } = await import('@/model/society/names/toponyms-generator');
+  const { getColors } = await import('@/utils/color-utils');
+  const afmgStep = (id: string) => {
+    const step = afmg.get(id);
+    if (!step) throw new Error(`AFMG's pipeline has no step "${id}"; the history run needs revising for this version`);
+    return { id, run: () => step.run({}) };
+  };
+  let handed: Handover | undefined;
+  const given = () => handed as Handover;
+  const ids = [...afmg.keys()];
+  const upTo = (last: string) => ids.slice(0, ids.indexOf(last) + 1).map(afmgStep);
+  const from = (first: string) => ids.slice(ids.indexOf(first)).map(afmgStep);
+  return [
+    // 1. The terrain, as AFMG makes it.
+    ...upTo('rankCells'),
+    // 2. History, run by the caller on the terrain as it stands.
+    { id: 'history', run: async () => (handed = await hook({ pack: g.pack, grid: g.grid, options: g.options })) },
+    // 3. History's cultures in place of `Cultures.generate` and `Cultures.expand`: named by `cultureNames`, with
+    // AFMG's "Wildlands" at 0. Each cell's culture is its state's; unclaimed land has none.
+    {
+      id: 'historyCultures',
+      run: () => {
+        const pack = g.pack as any;
+        const colours = getColors(given().cultures.length);
+        pack.cultures = [
+          { name: 'Wildlands', i: 0, base: 'english', shield: 'round', type: 'Generic', tags: [] },
+          ...given().cultures.map((culture, k) => ({ name: '', i: k + 1, base: culture.base, shield: 'round', type: 'Generic', center: culture.center, color: colours[k], expansionism: 1, origins: [0], tags: [] })),
+        ];
+        pack.cells.culture = Uint16Array.from(given().cellState);
+      },
+    },
+    ...['nameBases', 'cultureNames', 'lore', 'riversSpecify', 'featureNames'].map(afmgStep),
+    // 4. History's towns in place of `Burgs.generate`, capitals first, population in AFMG's units; then the rest of
+    // what that step does: ports, and names for the capitals, which states are named after.
+    {
+      id: 'historyBurgs',
+      run: () => {
+        const { pack, options } = g as any;
+        const unit = options.map.units.population.scale * options.map.units.population.urbanization.rate;
+        pack.cells.burg = new Uint16Array(pack.cells.i.length);
+        pack.burgs = [
+          0,
+          ...given().towns.map((town, k) => {
+            const [x, y] = pack.cells.p[town.cell];
+            pack.cells.burg[town.cell] = k + 1;
+            return { cell: town.cell, x, y, i: k + 1, state: town.state, culture: town.state, feature: pack.cells.f[town.cell], capital: town.capital ? 1 : 0, tags: [], population: town.population / unit };
+          }),
+        ];
+      },
+    },
+    { id: 'assignPorts', run: () => Burgs.assignPorts() },
+    { id: 'capitalNames', run: () => Toponyms.nameBurgs((g.pack as any).burgs, '', (burg: { capital: number }) => Boolean(burg.capital)) },
+    // 5. AFMG grows its states from the capitals; history's borders then replace what it grew, for cells and burgs.
+    afmgStep('states'),
+    {
+      id: 'historyStates',
+      run: () => {
+        const pack = g.pack as any;
+        pack.cells.state = Uint16Array.from(given().cellState);
+        given().towns.forEach((town, k) => (pack.burgs[k + 1].state = town.state));
+      },
+    },
+    { id: 'statePoles', run: () => States.getPoles() },
+    { id: 'stateNeighbors', run: () => States.findNeighbors() },
+    ...['routes', 'development', 'religions'].map(afmgStep),
+    // 6. AFMG's own rules for walls, plaza and the rest, on history's population, then each town locked, so that
+    // `burgsSpecify` only groups and names them. `defineEmblem` and `defineFeatures` are private in AFMG's TypeScript;
+    // calling them is allowed here, and only here.
+    {
+      id: 'burgFeatures',
+      run: () => {
+        for (const burg of (g.pack as any).burgs.slice(1)) {
+          (Burgs as any).defineEmblem(burg);
+          (Burgs as any).defineFeatures(burg);
+          burg.lock = true;
+        }
+      },
+    },
+    // 7. The rest of AFMG's pipeline, in its order.
+    ...from('burgsSpecify'),
+    // 8. Nothing history placed was moved, dropped or given another state.
+    { id: 'handoverCheck', run: () => checkHandover(given()) },
+  ];
+}
+
+/** Throws, naming the town or cell, if AFMG's later steps moved, dropped or re-stated anything history placed. */
+function checkHandover(handed: Handover): void {
+  const { pack, options } = g as any;
+  const unit = options.map.units.population.scale * options.map.units.population.urbanization.rate;
+  const burgs = pack.burgs.slice(1).filter((burg: any) => burg && !burg.removed);
+  if (burgs.length !== handed.towns.length) throw new Error(`the handover: history placed ${handed.towns.length} towns, but AFMG left ${burgs.length}`);
+  handed.towns.forEach((town, k) => {
+    const burg = pack.burgs[k + 1];
+    if (burg.cell !== town.cell || burg.state !== town.state || burg.population !== town.population / unit) {
+      throw new Error(`the handover: town ${k + 1} was placed on cell ${town.cell} in state ${town.state}, but AFMG left it on cell ${burg.cell} in state ${burg.state} with population ${burg.population * unit}`);
+    }
+  });
+  for (let cell = 0; cell < pack.cells.i.length; cell++) {
+    if (pack.cells.state[cell] !== handed.cellState[cell]) throw new Error(`the handover: cell ${cell} was given state ${handed.cellState[cell]}, but AFMG left it in state ${pack.cells.state[cell]}`);
+  }
+}
+
+async function runWithHistory(hook: HistoryHook): Promise<void> {
+  for (const step of await historySteps(hook)) {
+    try {
+      await step.run();
+    } catch (error) {
+      throw new Error(`the history run failed at step "${step.id}": ${(error as Error).message}`, { cause: error });
+    }
   }
 }
 

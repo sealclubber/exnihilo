@@ -8,6 +8,7 @@
  */
 import { z } from 'zod';
 import { RouteKindSchema, SizeGroupSchema } from '../schema.ts';
+import { HistorySettingsSchema, checkHistory } from './history.ts';
 
 /** The seven workforce categories. These, and the conditions below, are what the code knows. */
 export const CATEGORY_IDS = ['food', 'utilities', 'services', 'construction', 'military', 'luxury', 'trade'] as const;
@@ -40,10 +41,11 @@ export const PACK_FILES = [
   'display',
   'rounds',
   'travellers',
+  'history',
 ] as const;
 export type PackFile = (typeof PACK_FILES)[number];
 /** Files a pack may leave out. Without one, the pack behaves as it did before the file existed. */
-export const OPTIONAL_PACK_FILES: readonly PackFile[] = ['travellers'];
+export const OPTIONAL_PACK_FILES: readonly PackFile[] = ['travellers', 'history'];
 
 const id = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'must be a lower-case ID such as "master-builder"');
 const text = z.string().min(1);
@@ -1211,6 +1213,8 @@ const RawPackSchema = z.strictObject({
   shifts: z.strictObject({ default: id, shifts: z.record(id, ShiftSchema) }),
   visits: VisitsSchema,
   travellers: TravellersSchema.optional(),
+  /** History's peoples and numbers (phase H1). Without it a pack has no history. */
+  history: HistorySettingsSchema.optional(),
 });
 
 export type SettingPack = z.infer<typeof RawPackSchema>;
@@ -1344,6 +1348,7 @@ function duplicates(ids: string[]): string[] {
 
 function crossCheck(pack: SettingPack): string[] {
   const problems: string[] = [];
+  if (pack.history) problems.push(...checkHistory(pack.history, new Set(Object.keys(pack.species))));
   const tiers = new Set(pack.pack.statusTiers.map((tier) => tier.id));
   const kinds = new Set(pack.districts.kinds.map((kind) => kind.id));
   const workplaces = new Set(pack.workplaces.map((type) => type.id));

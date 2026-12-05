@@ -3,15 +3,15 @@
  * viewer was before phase 7B. `mountWorldView` builds it into an element and returns a function that takes it
  * down again, stopping every listener, observer, timer and stream it started.
  */
-import type { SettlementListItem, WorldInfo } from '@worldsim/core';
+import type { HistoryFrame, HistoryOverview, SettlementListItem, WorldInfo } from '@worldsim/core';
 import { goToWorldAddress, replaceWorldAddress, worldAddress } from './address.ts';
-import { fetchBrief, fetchDraw, fetchMap, fetchWorld } from './api.ts';
+import { fetchBrief, fetchDraw, fetchHistoryFrame, fetchMap, fetchWorld } from './api.ts';
 import { describeBrief } from './brief.ts';
 import { createInspector } from './inspector.ts';
 import { createFoldAll, createPane } from './pane.ts';
 import { showBrief, showMessage } from './panel.ts';
 import { pickNearest } from './pick.ts';
-import { type Scene, buildScene, draw } from './render.ts';
+import { type Scene, buildHistoryScene, buildScene, draw } from './render.ts';
 import { type View, fitView, panBy, zoomAt } from './view.ts';
 
 const MARKUP = `
@@ -29,6 +29,11 @@ const MARKUP = `
         <button id="zoom-out" type="button" title="Zoom out" aria-label="Zoom out">&minus;</button>
         <button id="zoom-reset" type="button" title="Show the whole map" aria-label="Show the whole map">&#8962;</button>
       </div>
+      <div id="history-bar" hidden>
+        <button id="history-play" type="button" aria-label="Play the history">Play</button>
+        <input id="history-year" type="range" min="0" step="1" aria-label="Year of the world's history" />
+        <output id="history-label" for="history-year"></output>
+      </div>
       <ul id="legend" aria-label="Legend">
         <li><span class="swatch road"></span>Road</li>
         <li><span class="swatch trail"></span>Trail</li>
@@ -43,6 +48,8 @@ const MARKUP = `
   <section id="inspector" aria-label="City inspector" hidden></section>
 `;
 
+/** How long each snapshot is shown while the history plays, in milliseconds. */
+const PLAY_STEP = 150;
 const MAX_ZOOM = 40;
 const MIN_ZOOM = 0.5;
 const CLICK_SLOP = 4;
@@ -70,6 +77,8 @@ export function mountWorldView(host: HTMLElement): () => void {
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 
   let scene: Scene | undefined;
+  /** The world as it is, when a year of history is shown in its place. */
+  let present: Scene | undefined;
   let world: WorldInfo | undefined;
   let view: View = { scale: 1, x: 0, y: 0 };
   let fitScale = 1;
@@ -236,6 +245,94 @@ export function mountWorldView(host: HTMLElement): () => void {
   const resizes = new ResizeObserver(resize);
   resizes.observe(mapBox);
 
+  // The year slider (phase H1): the server works out each year's cells and towns; this only asks and draws.
+  const historyBar = byId('history-bar');
+  const yearInput = byId<HTMLInputElement>('history-year');
+  const yearLabel = byId('history-label');
+  const playButton = byId<HTMLButtonElement>('history-play');
+  let history: HistoryOverview | undefined;
+  const frames = new Map<number, HistoryFrame>();
+  let wanted: number | undefined;
+  let asking = false;
+  let playing = 0;
+
+  /** The snapshot year shown for a year: the last at or before it. */
+  const snapshotYear = (year: number) => history!.years.findLast((entry) => entry <= year) ?? history!.years[0]!;
+
+  function showYear(year: number): void {
+    if (!history || !present) return;
+    yearInput.value = String(year);
+    const shown = snapshotYear(year);
+    yearLabel.textContent = year >= history.runTo ? `Year ${history.runTo}, as it is` : `Year ${shown}`;
+    if (year >= history.runTo) {
+      scene = present;
+      return requestDraw();
+    }
+    const frame = frames.get(shown);
+    if (frame) {
+      scene = buildHistoryScene(present.map, frame);
+      return requestDraw();
+    }
+    wanted = shown;
+    void askFrame();
+  }
+
+  /** Asks for the frame last wanted, one request at a time. */
+  async function askFrame(): Promise<void> {
+    if (asking || wanted === undefined) return;
+    asking = true;
+    const year = wanted;
+    try {
+      const frame = await fetchHistoryFrame(year);
+      if (!mounted) return;
+      frames.set(frame.year, frame);
+      if (wanted === year) {
+        wanted = undefined;
+        showYear(Number(yearInput.value));
+      }
+    } catch (error) {
+      if (mounted) showMessage(panel, (error as Error).message, 'error');
+      wanted = undefined;
+    } finally {
+      asking = false;
+      if (mounted && wanted !== undefined) void askFrame();
+    }
+  }
+
+  function stopPlaying(): void {
+    clearTimeout(playing);
+    playing = 0;
+    playButton.textContent = 'Play';
+    playButton.setAttribute('aria-label', 'Play the history');
+  }
+
+  function playFrom(year: number): void {
+    if (!history) return;
+    const next = history.years.find((entry) => entry > year) ?? history.runTo;
+    showYear(next);
+    if (next >= history.runTo) return stopPlaying();
+    playing = window.setTimeout(() => playFrom(next), PLAY_STEP);
+  }
+
+  yearInput.addEventListener('input', () => {
+    stopPlaying();
+    showYear(Number(yearInput.value));
+  });
+  playButton.addEventListener('click', () => {
+    if (playing) return stopPlaying();
+    playButton.textContent = 'Pause';
+    playButton.setAttribute('aria-label', 'Pause the history');
+    const from = Number(yearInput.value);
+    playFrom(history && from >= history.runTo ? -1 : from);
+  });
+
+  function startHistory(overview: HistoryOverview): void {
+    history = overview;
+    yearInput.max = String(overview.runTo);
+    historyBar.hidden = false;
+    showYear(overview.runTo);
+  }
+
   async function start(): Promise<void> {
     status.textContent = 'Loading the world…';
     try {
@@ -243,12 +340,14 @@ export function mountWorldView(host: HTMLElement): () => void {
       if (!mounted) return;
       world = summary.info;
       scene = buildScene(map);
+      present = scene;
       document.title = `${world.name} · World Sim`;
       byId('world-name').textContent = world.name;
       byId('world-date').textContent = `${world.currentYear} ${world.eraName}`;
       status.textContent = `${summary.counts.settlements.toLocaleString('en-US')} settlements`;
       resize();
       resetView();
+      if (summary.history) startHistory(summary.history);
 
       followAddress();
     } catch (error) {
@@ -262,6 +361,7 @@ export function mountWorldView(host: HTMLElement): () => void {
 
   return () => {
     mounted = false;
+    stopPlaying();
     window.removeEventListener('hashchange', followAddress);
     resizes.disconnect();
     cancelAnimationFrame(frame);

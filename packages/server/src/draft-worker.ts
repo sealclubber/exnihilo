@@ -6,10 +6,11 @@
  * Its task comes in `workerData`; it posts `WorkerMessage`s back.
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import { type ImportReport, type ResolvedWorldOptions, type World, type WorldOptions, type WorldOptionsForm, importAfmg } from '@worldsim/core';
-import { loadGenerator, resolvedOptions, toAfmgOptions, worldOptionsForm } from '@worldsim/worldgen';
+import { type HistorySettings, type ImportReport, type ResolvedWorldOptions, type World, type WorldOptions, type WorldOptionsForm, importAfmg, joinHistory } from '@worldsim/core';
+import { historyHook, loadGenerator, resolvedOptions, toAfmgOptions, worldOptionsForm } from '@worldsim/worldgen';
 
-export type WorkerTask = { kind: 'draft'; options: WorldOptions & { seed: string } } | { kind: 'form' };
+/** A draft with a run-to year carries the pack's history file, which the worker cannot read for itself. */
+export type WorkerTask = { kind: 'draft'; options: WorldOptions & { seed: string }; history?: HistorySettings } | { kind: 'form' };
 
 export type WorkerMessage =
   | { kind: 'importing' }
@@ -24,10 +25,16 @@ try {
   if (task.kind === 'form') {
     post({ kind: 'form', form: await worldOptionsForm() });
   } else {
-    const generated = await (await loadGenerator()).generate(...toAfmgOptions(task.options));
+    const { options, history } = task;
+    if (options.runTo !== undefined && !history) throw new Error('a draft with a run-to year needs the pack\'s history file');
+    const run = options.runTo !== undefined ? historyHook({ ...options, runTo: options.runTo }, history!) : undefined;
+    const [afmgOptions, settings] = toAfmgOptions(options);
+    const generated = await (await loadGenerator()).generate(afmgOptions, { ...settings, ...(run && { history: run.hook }) });
     post({ kind: 'importing' });
     const { world, report } = importAfmg(JSON.parse(generated.json));
-    post({ kind: 'done', world, report, options: resolvedOptions(generated.options) });
+    const resolved = resolvedOptions(generated.options);
+    if (!run) post({ kind: 'done', world, report, options: resolved });
+    else post({ kind: 'done', world: joinHistory(world, run.result(), history!), report, options: { ...resolved, runTo: options.runTo!, peoples: run.peoples() } });
   }
 } catch (error) {
   post({ kind: 'failed', message: (error as Error).message });

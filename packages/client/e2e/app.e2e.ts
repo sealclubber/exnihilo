@@ -319,3 +319,43 @@ describe('a new world', () => {
     expect(errors).toEqual([]);
   });
 });
+
+/** Phase H1, step 6: a world made with a run-to year, its preview, and the year slider on its map. */
+describe('a new world with a history', () => {
+  it('is made to a year with two peoples, previewed, kept, and its history played on the map', async () => {
+    await page.goto(at('#/new'));
+    await page.getByRole('textbox', { name: 'Seed' }).fill('1127');
+    await page.getByRole('combobox', { name: 'Heightmap' }).selectOption('continents');
+    await page.getByRole('combobox', { name: 'Size' }).selectOption('5000');
+    await page.getByRole('button', { name: 'Run to year 300' }).click();
+    expect(await page.getByRole('textbox', { name: 'Run to year' }).inputValue()).toBe('300');
+    await page.getByRole('textbox', { name: 'Human cultures' }).fill('3');
+    await page.getByRole('textbox', { name: 'Elf cultures' }).fill('2');
+    await page.getByRole('button', { name: 'Generate' }).click();
+    await page.locator('.history-summary').waitFor({ timeout: 60_000 });
+    expect(await page.locator('.history-summary p').textContent()).toMatch(/^History to year 300: [\d,]+ towns in 5 states, \d+\.\d% of habitable land claimed\. Largest town: .+, [\d,]+ people\.$/);
+    expect(await page.locator('.history-summary tbody th').allTextContents()).toEqual(['Human', 'Elf']);
+    expect(await page.locator('table.resolved tr', { hasText: 'Cultures by people' }).locator('td').first().textContent()).toBe('Human 3, Elf 2');
+    await page.getByRole('textbox', { name: 'Name to keep it under' }).fill('Storied Lands');
+    await page.getByRole('button', { name: 'Keep' }).click();
+    await worldShown();
+    const label = page.locator('#history-label');
+    await label.waitFor();
+    expect(await label.textContent()).toBe('Year 300, as it is');
+    // A year between snapshots shows the one before it, worked out by the server.
+    await page.locator('#history-year').evaluate((input: HTMLInputElement) => {
+      input.value = '125';
+      input.dispatchEvent(new Event('input'));
+    });
+    expect(await label.textContent()).toBe('Year 120');
+    // Played from the start, it comes back to the world as it is.
+    await page.locator('#history-year').evaluate((input: HTMLInputElement) => {
+      input.value = '0';
+      input.dispatchEvent(new Event('input'));
+    });
+    await page.getByRole('button', { name: 'Play the history' }).click();
+    await page.waitForFunction(() => document.querySelector('#history-label')?.textContent === 'Year 300, as it is', null, { timeout: 30_000 });
+    expect(await page.getByRole('button', { name: 'Play the history' }).textContent()).toBe('Play');
+    expect(errors).toEqual([]);
+  });
+});

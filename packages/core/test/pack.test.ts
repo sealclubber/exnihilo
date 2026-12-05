@@ -9,7 +9,7 @@ describe('the medieval pack', () => {
 
   it('loads and names itself', () => {
     expect(pack.pack.name).toBe('medieval');
-    expect(pack.pack.version).toBe('0.21.0');
+    expect(pack.pack.version).toBe('0.22.0');
   });
 
   it('has the seven categories with the base shares', () => {
@@ -297,6 +297,12 @@ describe('pack validation', () => {
     ['a round with a share above the whole shift', (raw) => (raw.rounds.patrol.share = 1.5), /^rounds at patrol\.share/],
     ['a chain with no stops', (raw) => (raw.visits.visits.find((entry: any) => entry.id === 'marketing').stops = []), /visits: "marketing" is a chain with no stops/],
     ['a chain stop at a building type that does not exist', (raw) => raw.visits.visits.find((entry: any) => entry.id === 'marketing').stops[0].destinations.push('bazaar'), /visits: "marketing" names the building type "bazaar", which does not exist/],
+    ['a people of a species that does not exist', (raw) => (raw.history.peoples.orc.species = 'orc'), /history: the people "orc" names the species "orc", which species does not define/],
+    ['a people with a settling block that does not exist', (raw) => (raw.history.peoples.dwarf.settling = 'mountain'), /history: the people "dwarf" names the settling block "mountain", which history.settling does not define/],
+    ['a people with no name base', (raw) => (raw.history.peoples.elf.names = []), /^history at peoples\.elf\.names/],
+    ['a strife chance above 1', (raw) => (raw.history.peoples.orc.strife = 1.5), /^history at peoples\.orc\.strife/],
+    ['a strife loss the wrong way round', (raw) => (raw.history.strife.loss = { min: 0.4, max: 0.1 }), /^history at strife\.loss: min must not be greater than max/],
+    ['mountains lower than hills', (raw) => (raw.history.settling.standard.mountains.from = 30), /history: the settling block "standard" has mountains from a lower height than hills/],
     ['a visit that is both a stop and a chain', (raw) => (raw.visits.visits.find((entry: any) => entry.id === 'marketing').destinations = ['tavern']), /visits: "marketing" must be exactly one of/],
     ['a chain after work', (raw) => (raw.visits.visits.find((entry: any) => entry.id === 'marketing').when = 'after-work'), /visits: "marketing" is a chain, which starts from home at a time of day/],
     ['a visit with neither stop nor stroll', (raw) => { const visit = raw.visits.visits.find((entry: any) => entry.id === 'bathhouse'); delete visit.destinations; delete visit.durationMinutes; }, /visits: "bathhouse" must be exactly one of/],
@@ -361,5 +367,35 @@ describe('loading a pack from disk', () => {
   it('fails with a message naming the folder when a file is missing', () => {
     expect(() => loadPack('/nonexistent/pack')).toThrow(PackError);
     expect(() => readPackFiles('/nonexistent/pack')).toThrow(/\/nonexistent\/pack\/pack\.yaml cannot be read/);
+  });
+});
+
+describe("the medieval pack's history file", () => {
+  const history = medievalPack().history!;
+
+  it('has the six peoples of the prototype, all made with human households for now', () => {
+    expect(Object.fromEntries(Object.entries(history.peoples).map(([id, people]) => [id, [people.growth, people.strife, people.names.join(' ')]]))).toEqual({
+      human: [0.01, 0.03, 'english gothic roman human-generic'],
+      orc: [0.014, 0.075, 'orc'],
+      dwarf: [0.008, 0.015, 'dwarven'],
+      gnome: [0.008, 0.015, 'gnome'],
+      elf: [0.006, 0.006, 'quenya sindarin'],
+      drow: [0.006, 0.006, 'dark-elven'],
+    });
+    expect(new Set(Object.values(history.peoples).map((people) => people.species))).toEqual(new Set(['human']));
+    expect(readFileSync(new URL('../../../packs/medieval/history.yaml', import.meta.url), 'utf8')).toMatch(/PEOPLES OTHER THAN HUMAN ARE PLACEHOLDERS, for review/);
+  });
+
+  it('scores and crosses the thirteen biomes, glacier a wall', () => {
+    const standard = history.settling.standard!;
+    expect(Object.keys(standard.habitability)).toHaveLength(13);
+    expect(Object.keys(standard.crossing.biomes)).toEqual(Object.keys(standard.habitability));
+    expect(standard.crossing.biomes.Glacier).toBe(5000);
+  });
+
+  it('may be left out', () => {
+    const raw = rawMedievalPack();
+    delete raw.history;
+    expect(parsePack(raw).history).toBeUndefined();
   });
 });

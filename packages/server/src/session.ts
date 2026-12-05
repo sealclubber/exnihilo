@@ -3,7 +3,7 @@
  * it is open, except by an edit, after which a new session is built from the stored world and takes this one's
  * clock and avatar.
  */
-import type { ImportReport, SettingPack, SettlementBrief, World } from '@worldsim/core';
+import { type ClaimTerrain, type HistoryFrame, type ImportReport, type SettingPack, type SettlementBrief, type World, claimTerrainOf, historyFrame } from '@worldsim/core';
 import type { WebSocket } from 'ws';
 import { AvatarKeeper, fromStore, toStore } from './avatar.ts';
 import { CityCache } from './cities.ts';
@@ -40,6 +40,8 @@ export class WorldSession {
   readonly briefs: Map<string, SettlementBrief>;
   readonly cities: CityCache;
   private readonly sockets = new Set<WebSocket>();
+  /** What the claim search reads of the world's cells, made the first time the year slider asks. */
+  private claimTerrain: ClaimTerrain | undefined;
 
   constructor(parts: SessionParts) {
     this.worldId = parts.worldId;
@@ -73,6 +75,12 @@ export class WorldSession {
 
   get name(): string {
     return this.world.info.name;
+  }
+
+  /** The world's history as it stood in a year, for the year slider; `undefined` for a world without one. */
+  historyAt(year: number): HistoryFrame | undefined {
+    if (!this.world.history) return undefined;
+    return historyFrame(this.world, year, (this.claimTerrain ??= claimTerrainOf(this.world)));
   }
 
   /** A socket that streams something of this world, closed when the session is. */

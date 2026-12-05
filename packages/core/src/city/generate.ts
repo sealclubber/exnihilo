@@ -60,9 +60,12 @@ export function conditionsOf(brief: SettlementBrief): Record<Condition, boolean>
   return { ...brief.flags, provinceSeat: brief.isProvinceSeat };
 }
 
-/** The species a settlement's culture belongs to under a pack. */
+/**
+ * The species a settlement's culture belongs to: as history gave it in the brief, or else by the culture's name under
+ * the pack (an imported world, or one AFMG made alone).
+ */
 export function speciesOf(brief: SettlementBrief, pack: SettingPack): string {
-  return pack.cultures.cultures[brief.culture.name] ?? pack.cultures.default;
+  return brief.culture.species ?? pack.cultures.cultures[brief.culture.name] ?? pack.cultures.default;
 }
 
 /**

@@ -2,8 +2,8 @@
  * Storage of one imported world in one SQLite file.
  *
  * Each entity is a row holding its JSON, keyed by kind and ID number, so that
- * lists come back in ID order. The world's own description and the import
- * report sit in a small key/value table.
+ * lists come back in ID order. The world's own description, the import
+ * report and the world's history, if it has one, sit in a small key/value table.
  */
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -85,6 +85,8 @@ export class WorldStore {
       setMeta.run('storage_version', STORAGE_VERSION);
       setMeta.run('info', JSON.stringify(world.info));
       setMeta.run('report', JSON.stringify(report));
+      // A world's history (phase H1) is one value: it is written once, when the world is made, and never edited.
+      if (world.history) setMeta.run('history', JSON.stringify(world.history));
       for (const kind of KINDS) {
         for (const entity of world[LISTS[kind]]) {
           addEntity.run(kind, idNumber(entity.id), entity.id, JSON.stringify(entity));
@@ -107,6 +109,8 @@ export class WorldStore {
         .map((row) => JSON.parse(row.data));
     const stored: Record<string, unknown> = { info: JSON.parse(this.meta('info') as string) };
     for (const kind of KINDS) stored[LISTS[kind]] = list(kind);
+    const history = this.meta('history');
+    if (history !== undefined) stored.history = JSON.parse(history);
     const world = WorldSchema.safeParse(stored);
     if (!world.success) {
       throw new WorldStoreError(`the stored world does not fit the world format; import it again (${world.error.issues[0]?.message})`);

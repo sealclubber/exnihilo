@@ -1,6 +1,6 @@
 # History Simulation — Design
 
-Dec 3, 2026 · the living copy is https://claude.ai/artifact/LJRzaFJxWP8bXiREaaFmqG; this file is a snapshot of it
+Dec 3, 2026 · this file is the maintained copy; revised Dec 5, 2026 after the H1 prototype (`sim-h1.md`)
 
 ## Summary
 
@@ -15,6 +15,19 @@ History is simulated forward on finished terrain, one year at a time, from year 
 It is built in four versions, each usable on its own: settling, states, beliefs, people.
 
 **Left out on purpose:** individual people and their deeds until the last version; goods, prices and trade; anything that needs a town's streets to exist while history runs.
+
+## What the H1 prototype changed
+
+Dec 5, 2026. The settling loop was run on AFMG 1.161 terrain before H1 was planned (`docs/prototypes/h1_settling.py`). Where this section and the text below disagree, this section is right.
+
+- **A town's claim is a bounded local hinterland,** about two cells out, growing only slightly with population. As first written, a claim that grows with population and a capacity that is the claim meant no town ever filled up: 25 towns of a million people each after 800 years. With a bounded claim towns fill, send settlers, and a state is the union of its towns' land.
+- **Strife is in H1, not H2.** Each year a state has a chance of strife that rises with its number of towns and its people's rate. The towns of one region lose 15% to 35% of their people and found nothing for 20 years. Without it the fastest-growing people holds about 80% of a mixed world. A flat yearly loss was tried and does not help: it is only a lower growth rate.
+- **Growth rates are close together.** Orc 1.4%, human 1.0%, dwarf and gnome 0.8%, elf and drow 0.6% a year, with strife 0.075, 0.030, 0.015 and 0.006. At the first table's rates (2.5% down to 0.15%) elves barely founded a second town in a thousand years. The ages in that table stand; only the growth column is replaced.
+- **Capitals start at half their land's capacity,** and settlers are a quarter of the parent town. Starting small, nothing happened for four centuries.
+- **A frontier is left on purpose.** With these numbers about 80% of a continents map is claimed at year 1,000. Strife is the dial.
+- **A people is a species of the pack in H1.** The server loads one pack. Separate packs per people come later.
+- **History's states are handed to AFMG as fixed, and it works.** After AFMG's state step, each cell's and each town's state is set to history's and AFMG's later steps read that. This settles the "to test" item at the end of this document, for one state per culture.
+- **The year's length as a world setting is not in H1.**
 
 ## What history tracks
 

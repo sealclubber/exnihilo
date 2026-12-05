@@ -20,7 +20,14 @@ export const WORLD_OPTION_RANGES = {
   cultures: { min: 1, max: 30 },
   /** Towns besides the states' capitals: the most the generator is asked for. Its largest value means as many as the land supports. */
   towns: { min: 1, max: 1_000 },
+  /** The year history runs to (phase H1). */
+  runTo: { min: 0, max: 5_000 },
+  /** Cultures of one people. */
+  culturesPerPeople: { min: 0, max: 30 },
 } as const;
+
+/** The run-to years the form offers as presets: a young world and an old one. */
+export const RUN_TO_PRESETS = [300, 1_000] as const;
 
 type Range = { min: number; max: number };
 const R = WORLD_OPTION_RANGES;
@@ -47,6 +54,10 @@ const fields = {
   states: whole(R.states),
   cultures: whole(R.cultures),
   towns: whole(R.towns),
+  /** With a run-to year, history makes the towns, states and cultures in place of the generator (phase H1). */
+  runTo: whole(R.runTo),
+  /** How many cultures each people of the pack's history gets, by people ID. Left out: humans only, as many as states. */
+  peoples: z.record(z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'must be a people ID such as "human"'), whole(R.culturesPerPeople)),
 };
 
 /** A request for a new world: any field left out is rolled from the seed, and a missing seed is made up. */
@@ -63,11 +74,13 @@ export const WorldOptionsSchema = z.strictObject({
   states: fields.states.optional(),
   cultures: fields.cultures.optional(),
   towns: fields.towns.optional(),
+  runTo: fields.runTo.optional(),
+  peoples: fields.peoples.optional(),
 });
 export type WorldOptions = z.infer<typeof WorldOptionsSchema>;
 
 /** Options with every field filled: what a world was made with, and makes it again. */
-export const ResolvedWorldOptionsSchema = z.strictObject(fields);
+export const ResolvedWorldOptionsSchema = z.strictObject({ ...fields, runTo: fields.runTo.optional(), peoples: fields.peoples.optional() });
 export type ResolvedWorldOptions = z.infer<typeof ResolvedWorldOptionsSchema>;
 
 /** What the new-world form needs: the templates to offer, and each number's range and usual value. */
@@ -78,4 +91,6 @@ export interface WorldOptionsForm {
   defaults: { width: number; height: number; points: number };
   /** Sizes to offer, with what each cost when measured (phase 7A). */
   sizes: Array<{ points: number; seconds: number; megabytes: number }>;
+  /** The peoples of the pack's history, for a run-to year; absent when the pack has no history. */
+  history?: { peoples: Array<{ id: string; name: string }>; presets: readonly number[] };
 }

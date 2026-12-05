@@ -8,6 +8,7 @@
  * - Lists of entities are in ascending ID-number order.
  */
 import { z } from 'zod';
+import { WorldHistorySchema } from './history/records.ts';
 
 export const ENTITY_KINDS = [
   'cell',
@@ -129,12 +130,16 @@ export const NameBaseSchema = z.strictObject({
 });
 export type NameBase = z.infer<typeof NameBaseSchema>;
 
+/** History's people of a culture, and the pack species its towns are made with. Absent in a world made without history. */
+const PeopleOfSchema = { people: text.optional(), species: text.optional() };
+
 export const CultureSchema = z.strictObject({
   id: CultureIdSchema,
   name: text,
   nameBase: NameBaseSchema,
   originCultureIds: z.array(CultureIdSchema),
   isPlaceholder: z.boolean(),
+  ...PeopleOfSchema,
 });
 export type Culture = z.infer<typeof CultureSchema>;
 
@@ -248,7 +253,9 @@ export const SettlementBriefSchema = z.strictObject({
   state: z.strictObject({ id: StateIdSchema, name: text, fullName: text.optional() }),
   province: z.strictObject({ id: ProvinceIdSchema, name: text, fullName: text }).optional(),
   /** Carries the name base so that names can be generated from the brief alone. */
-  culture: z.strictObject({ id: CultureIdSchema, name: text, nameBase: NameBaseSchema }),
+  culture: z.strictObject({ id: CultureIdSchema, name: text, nameBase: NameBaseSchema, ...PeopleOfSchema }),
+  /** The year history founded it. Absent in a world made without history. */
+  founded: z.int().nonnegative().optional(),
   religion: z.strictObject({ id: ReligionIdSchema, name: text }),
   flags: SettlementFlagsSchema,
   isProvinceSeat: z.boolean(),
@@ -282,6 +289,8 @@ export const WorldSchema = z.strictObject({
   rivers: z.array(RiverSchema),
   routes: z.array(RouteSchema),
   settlements: z.array(SettlementBriefSchema),
+  /** How the world's  settlements came about (phase H1). Absent in a world made without history. */
+  history: WorldHistorySchema.optional(),
 });
 export type World = z.infer<typeof WorldSchema>;
 
