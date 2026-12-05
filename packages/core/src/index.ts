@@ -69,3 +69,5 @@ export { runHistory, HistoryError, type HistoryInput } from './history/simulate.
 export { historyProblems } from './history/invariants.ts';
 export { claimedAt } from './history/claimed.ts';
 export { joinHistory, HistoryJoinError } from './history/join.ts';
+export { historyFrame, claimTerrainOf, type HistoryFrame } from './history/frame.ts';
+export type { ClaimTerrain } from './history/land.ts';

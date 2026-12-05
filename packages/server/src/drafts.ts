@@ -4,12 +4,12 @@
  * when the draft is ready or failed, and is held in memory until it is kept or discarded.
  */
 import { Worker } from 'node:worker_threads';
-import type { DraftStatus, DraftSummary, ImportReport, ResolvedWorldOptions, World, WorldOptionsForm } from '@worldsim/core';
-import { parseWorldOptions } from '@worldsim/worldgen';
+import { type DraftStatus, type DraftSummary, type HistorySettings, type ImportReport, type ResolvedWorldOptions, type World, type WorldOptionsForm, RUN_TO_PRESETS } from '@worldsim/core';
+import { checkHistoryOptions, parseWorldOptions } from '@worldsim/worldgen';
 import type { WorkerMessage, WorkerTask } from './draft-worker.ts';
 import type { WorldHost } from './host.ts';
 import { LibraryError } from './library.ts';
-import { mapGeometry } from './views.ts';
+import { historyPreview, mapGeometry } from './views.ts';
 
 const WORKER = new URL('./draft-worker.ts', import.meta.url);
 
@@ -28,6 +28,8 @@ export interface DraftsOptions {
   now?: () => number;
   /** The worker's script; tests give one of their own. */
   worker?: URL;
+  /** The pack's history file: without it, the form offers no run-to year. */
+  history?: HistorySettings;
 }
 
 /** Runs one task in a worker of its own, which ends after it. */
@@ -53,6 +55,7 @@ export class Drafts {
   private readonly host: WorldHost;
   private readonly now: () => number;
   private readonly workerUrl: URL;
+  private readonly history: HistorySettings | undefined;
   private draft: Draft | undefined;
   private count = 0;
   private form: Promise<WorldOptionsForm> | undefined;
@@ -62,6 +65,7 @@ export class Drafts {
     this.host = host;
     this.now = options.now ?? (() => Date.now());
     this.workerUrl = options.worker ?? WORKER;
+    this.history = options.history;
   }
 
   /** What the new-world form offers, read once from a worker (the generator is never loaded on this thread). */
@@ -69,7 +73,7 @@ export class Drafts {
     this.form ??= new Promise<WorldOptionsForm>((resolve, reject) => {
       this.track(
         runWorker(WORKER, { kind: 'form' }, (message) => {
-          if (message.kind === 'form') resolve(message.form);
+          if (message.kind === 'form') resolve(this.history ? { ...message.form, history: { peoples: Object.entries(this.history.peoples).map(([id, people]) => ({ id, name: people.name })), presets: RUN_TO_PRESETS } } : message.form);
           else if (message.kind === 'failed') reject(new Error(message.message));
         }),
       );
@@ -95,11 +99,12 @@ export class Drafts {
   async start(given: unknown): Promise<DraftStatus> {
     this.host.requireLibrary();
     const options = parseWorldOptions(given, (await this.options()).templates.map((template) => template.id));
+    checkHistoryOptions(options, this.history);
     this.discard();
     const draft: Draft = { id: `draft-${++this.count}`, state: 'generating', started: this.now() };
     this.draft = draft;
     draft.worker = this.track(
-      runWorker(this.workerUrl, { kind: 'draft', options }, (message) => {
+      runWorker(this.workerUrl, { kind: 'draft', options, ...(options.runTo !== undefined && this.history && { history: this.history }) }, (message) => {
         if (this.draft !== draft) return;
         if (message.kind === 'importing') draft.state = 'importing';
         else if (message.kind === 'done') {
@@ -149,7 +154,8 @@ export class Drafts {
   summary(id: string): DraftSummary {
     const draft = this.ready(id);
     const { world, report, options } = draft.made;
-    return { draftId: id, name: world.info.name, options, counts: report.counts, warnings: report.warnings, seconds: this.status(draft).seconds };
+    const history = historyPreview(world);
+    return { draftId: id, name: world.info.name, options, counts: report.counts, warnings: report.warnings, seconds: this.status(draft).seconds, ...(history && { history }) };
   }
 
   /**

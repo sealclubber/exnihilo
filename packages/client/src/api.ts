@@ -5,6 +5,7 @@ import type {
   BuildingDetail,
   CitySummary,
   ClockState,
+  HistoryFrame,
   HouseholdNow,
   OccupantsNow,
   OutsiderDetail,
@@ -67,6 +68,8 @@ const settlement = (id: string) => `/api/settlements/${encodeURIComponent(id)}`;
 
 export const fetchWorld = () => get<WorldSummary>('/api/world');
 export const fetchMap = () => get<MapGeometry>('/api/map');
+/** The open world as it stood in a year of its history (phase H1). */
+export const fetchHistoryFrame = (year: number) => get<HistoryFrame>(`/api/history/${year}`);
 export const fetchBrief = (id: string) => get<SettlementBrief>(settlement(id));
 export const fetchDraw = (id: string) => get<SettlementDraw>(`${settlement(id)}/draw`);
 

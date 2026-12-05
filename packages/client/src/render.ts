@@ -43,6 +43,8 @@ export function soften(colour: string, amount = 0.35): string {
 /** Map geometry prepared for drawing: paths are built once, in map coordinates. */
 export interface Scene {
   map: MapGeometry;
+  /** A year of the world's history: markers are sized by population, as the towns then had no size group yet. */
+  sizedByPopulation?: boolean;
   land: Array<{ colour: string; path: Path2D }>;
   rivers: Path2D;
   routes: Array<{ kind: RouteKind; path: Path2D }>;
@@ -51,6 +53,27 @@ export interface Scene {
 function addPolyline(path: Path2D, points: readonly Point[], close: boolean): void {
   points.forEach(([x, y], index) => (index === 0 ? path.moveTo(x, y) : path.lineTo(x, y)));
   if (close) path.closePath();
+}
+
+/**
+ * A marker's radius in screen pixels for a town of a year of history, by its population: a village of a few hundred
+ * draws as the smallest marker, a city of 50,000 as large as a capital.
+ */
+export function populationRadius(population: number): number {
+  return Math.min(MARKER_STYLES.capital.radius, Math.max(MARKER_STYLES.village.radius, Math.sqrt(population / 2000)));
+}
+
+/** The map as it stood in a year of history: each cell's state then, and the towns that existed, with their people. */
+export function buildHistoryScene(map: MapGeometry, frame: { cellStates: number[]; settlements: Array<{ id: string; population: number }> }): Scene {
+  const people = new Map(frame.settlements.map((item) => [item.id, item.population]));
+  return {
+    ...buildScene({
+      ...map,
+      cells: map.cells.map((cell, index) => ({ ...cell, stateId: `state-${frame.cellStates[index] ?? 0}` })),
+      settlements: map.settlements.flatMap((item) => (people.has(item.id) ? [{ ...item, population: people.get(item.id)! }] : [])),
+    }),
+    sizedByPopulation: true,
+  };
 }
 
 export function buildScene(map: MapGeometry): Scene {
@@ -135,7 +158,7 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, view: View, op
   const onScreen = ([x, y]: Point) => x > -50 && y > -20 && x < options.width + 50 && y < options.height + 20;
   const labelled: Array<{ item: SettlementListItem; at: Point }> = [];
   const radiusOf = (item: SettlementListItem) =>
-    MARKER_STYLES[item.sizeGroup].radius * (item.isCapital ? Math.max(markerScale(options.zoom), 1) : markerScale(options.zoom));
+    (scene.sizedByPopulation ? populationRadius(item.population) : MARKER_STYLES[item.sizeGroup].radius) * (item.isCapital ? Math.max(markerScale(options.zoom), 1) : markerScale(options.zoom));
 
   for (const item of scene.map.settlements) {
     const at = toScreen(view, item.position);

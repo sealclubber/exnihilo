@@ -20,18 +20,26 @@ function byBiome(table: Record<string, number>, name: string, where: string): nu
   return value;
 }
 
+/** What the claim reads of a terrain: which cells touch, their heights and biomes. */
+export type ClaimTerrain = Pick<Terrain, 'seaLevel' | 'biomeNames'> & { cells: Pick<Terrain['cells'], 'neighbours' | 'height' | 'biome'> };
+
+/** The cost of entering each cell, for a people of this settling block; water cells cost `settling.crossing.water`. */
+export function crossingCosts(terrain: ClaimTerrain, settling: Settling, blockName: string): Float64Array {
+  const { cells, seaLevel } = terrain;
+  const crossing = terrain.biomeNames.map((name) => byBiome(settling.crossing.biomes, name, `settling.${blockName}.crossing.biomes`));
+  return Float64Array.from(cells.height, (height, cell) => crossing[cells.biome[cell]!]! + Math.max(0, height - seaLevel) * settling.crossing.perHeight);
+}
+
 export function landView(terrain: Terrain, settling: Settling, blockName: string): LandView {
   const { cells, seaLevel } = terrain;
   const count = cells.x.length;
   const score = new Float64Array(count);
-  const cost = new Float64Array(count);
+  const cost = crossingCosts(terrain, settling, blockName);
   const habitability = terrain.biomeNames.map((name) => byBiome(settling.habitability, name, `settling.${blockName}.habitability`));
-  const crossing = terrain.biomeNames.map((name) => byBiome(settling.crossing.biomes, name, `settling.${blockName}.crossing.biomes`));
   const { best, falloff } = settling.temperature;
   for (let cell = 0; cell < count; cell++) {
     const height = cells.height[cell]!;
     const biome = cells.biome[cell]!;
-    cost[cell] = crossing[biome]! + Math.max(0, height - seaLevel) * settling.crossing.perHeight;
     if (height < seaLevel) continue;
     const temperature = cells.temperature[cell]!;
     const warmth =

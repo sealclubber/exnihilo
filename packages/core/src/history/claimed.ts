@@ -4,22 +4,28 @@
  * loop claimed before its capitals had people, so with the least population (`claim.leastPopulation`).
  */
 import type { HistorySettings } from '../pack/history.ts';
+import { type ClaimTerrain, crossingCosts } from './land.ts';
 import type { HistoryCulture, HistoryTown, Snapshot } from './records.ts';
 import { makeSearcher } from './search.ts';
-import { claimBudget, cultureViews, landMask } from './simulate.ts';
-import type { Terrain } from './terrain.ts';
+import { claimBudget, landMask } from './simulate.ts';
 
 /** Each cell's state in the snapshot's year, or -1 for water and unclaimed land. */
-export function claimedAt(terrain: Terrain, settings: HistorySettings, cultures: readonly HistoryCulture[], towns: readonly HistoryTown[], snapshot: Snapshot): number[] {
+export function claimedAt(terrain: ClaimTerrain, settings: HistorySettings, cultures: readonly HistoryCulture[], towns: readonly HistoryTown[], snapshot: Snapshot): number[] {
   const land = landMask(terrain);
-  const views = cultureViews(terrain, settings, cultures);
+  const blocks = new Map<string, Float64Array>();
+  const costs = cultures.map((culture) => {
+    const block = settings.peoples[culture.people]!.settling;
+    let cost = blocks.get(block);
+    if (!cost) blocks.set(block, (cost = crossingCosts(terrain, settings.settling[block]!, block)));
+    return { cost, water: settings.settling[block]!.crossing.water };
+  });
   const standing = snapshot.populations.map((population, index) => ({ town: towns[index]!, population }));
   const searcher = makeSearcher(terrain.cells.neighbours, land);
   searcher.search(
     standing.map(({ town }) => town.cell),
     standing.map(({ population }) => claimBudget(settings, population)),
-    standing.map(({ town }) => views[town.culture]!.land.cost),
-    standing.map(({ town }) => views[town.culture]!.land.water),
+    standing.map(({ town }) => costs[town.culture]!.cost),
+    standing.map(({ town }) => costs[town.culture]!.water),
   );
   const state = new Array<number>(land.length).fill(-1);
   for (const cell of searcher.reached) if (land[cell]) state[cell] = snapshot.states[searcher.owner[cell]!]!;

@@ -77,7 +77,7 @@ export function claimBudget(settings: HistorySettings, population: number): numb
   return Math.min(most, base + perSqrtPopulation * Math.sqrt(Math.max(population, leastPopulation)));
 }
 
-export function landMask(terrain: Terrain): Uint8Array {
+export function landMask(terrain: Pick<Terrain, 'seaLevel'> & { cells: Pick<Terrain['cells'], 'height'> }): Uint8Array {
   return Uint8Array.from(terrain.cells.height, (height) => (height >= terrain.seaLevel ? 1 : 0));
 }
 

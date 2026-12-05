@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type DraftStatus, type DraftSummary, type MapGeometry, type SessionEvent, type WorldList, type WorldOptionsForm, type WorldSummary, importAfmg } from '@worldsim/core';
+import { type DraftStatus, type DraftSummary, type HistoryFrame, type MapGeometry, type SessionEvent, type WorldList, type WorldOptionsForm, type WorldSummary, importAfmg } from '@worldsim/core';
 import { loadLomia } from '../../core/test/fixture.ts';
 import { medievalPack } from '../../core/test/pack.ts';
 import { buildApp, buildServer } from '../src/app.ts';
@@ -160,6 +160,76 @@ describe('a draft', () => {
     const single = buildApp(lomia.world, lomia.report, pack);
     const response = await single.inject({ method: 'POST', url: '/api/drafts', payload: {} });
     expect(response.statusCode).toBe(409);
+    await single.close();
+  });
+});
+
+/** Phase H1, step 6: a draft made with a run-to year, its preview, and the year slider's endpoints. */
+describe('a draft with a run-to year', () => {
+  it("offers the pack's peoples and the two presets in the form", async () => {
+    const form = (await call<WorldOptionsForm>('GET', '/api/worldgen/options')).body;
+    expect(form.history).toEqual({
+      peoples: [
+        { id: 'human', name: 'Human' },
+        { id: 'orc', name: 'Orc' },
+        { id: 'dwarf', name: 'Dwarf' },
+        { id: 'gnome', name: 'Gnome' },
+        { id: 'elf', name: 'Elf' },
+        { id: 'drow', name: 'Drow' },
+      ],
+      presets: [300, 1_000],
+    });
+  });
+
+  it('refuses a people the pack does not have, and peoples without a year, before any worker starts', async () => {
+    for (const [options, message] of [
+      [{ runTo: 100, peoples: { giant: 2 } }, /^world options: peoples: "giant" is not one of the pack's peoples/],
+      [{ peoples: { human: 2 } }, /^world options: peoples: give a run-to year too/],
+    ] as const) {
+      const { status, body } = await call<{ error: string }>('POST', '/api/drafts', options);
+      expect([status, body.error]).toEqual([400, expect.stringMatching(message)]);
+      expect(draftsOf(app).workersRunning()).toBe(0);
+    }
+  });
+
+  it('previews what history came to, and once kept serves the world as it stood in any year', async () => {
+    await call<DraftStatus>('POST', '/api/drafts', { seed: '77', template: 'continents', points: 5_000, runTo: 200, peoples: { human: 2, elf: 1 } });
+    const done = await settled();
+    expect(done.state).toBe('ready');
+    const summary = (await call<DraftSummary>('GET', `/api/drafts/${done.draftId}/summary`)).body;
+    expect(summary.options).toMatchObject({ runTo: 200, peoples: { human: 2, elf: 1 } });
+    const preview = summary.history!;
+    expect(preview).toMatchObject({ runTo: 200, states: 3, towns: summary.counts.settlements });
+    expect(preview.peoples.map((people) => [people.id, people.cultures])).toEqual([
+      ['human', 2],
+      ['elf', 1],
+    ]);
+    expect(preview.peoples.reduce((sum, people) => sum + people.towns, 0)).toBe(preview.towns);
+    expect(preview.claimed).toBeGreaterThan(0);
+
+    await call('POST', `/api/drafts/${done.draftId}/keep`, { name: 'Storied' });
+    const overview = (await call<{ runTo: number; years: number[] }>('GET', '/api/history')).body;
+    expect(overview).toEqual({ runTo: 200, years: Array.from({ length: 21 }, (_, index) => index * 10) });
+    const map = (await call<MapGeometry>('GET', '/api/map')).body;
+    // At its last year the slider shows the world as it is.
+    const last = (await call<HistoryFrame>('GET', '/api/history/200')).body;
+    expect(last.cellStates.map((state, index) => (map.cells[index]!.isLand && state > 0 ? `state-${state}` : undefined))).toEqual(
+      map.cells.map((cell) => (cell.isLand && cell.stateId !== 'state-0' ? cell.stateId : undefined)),
+    );
+    expect(last.settlements.map((item) => item.id)).toEqual(map.settlements.map((item) => item.id));
+    // A year between snapshots shows the one before it, with fewer towns and less land than at the end.
+    const early = (await call<HistoryFrame>('GET', '/api/history/45')).body;
+    expect([early.asked, early.year]).toEqual([45, 40]);
+    expect(early.settlements.length).toBeLessThanOrEqual(last.settlements.length);
+    expect(early.cellStates.filter((state) => state > 0).length).toBeLessThan(last.cellStates.filter((state) => state > 0).length);
+    expect((await call<{ error: string }>('GET', '/api/history/soon')).status).toBe(400);
+  });
+
+  it('says a world made without one has no history', async () => {
+    const lomia = importAfmg(loadLomia());
+    const single = buildApp(lomia.world, lomia.report, pack);
+    const response = await single.inject({ method: 'GET', url: '/api/history/10' });
+    expect([response.statusCode, response.json().error]).toEqual([404, 'this world has no history: it was made without a run-to year']);
     await single.close();
   });
 });

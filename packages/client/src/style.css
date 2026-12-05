@@ -145,6 +145,38 @@ main {
   font-size: 12px;
 }
 
+/* The year slider (phase H1), along the top of the map, clear of the zoom buttons and the legend. */
+#history-bar {
+  position: absolute;
+  left: 56px;
+  right: 12px;
+  top: 12px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 560px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+}
+
+#history-bar[hidden] {
+  display: none;
+}
+
+#history-year {
+  flex: 1;
+  min-width: 0;
+}
+
+#history-label {
+  min-width: 9em;
+  font-variant-numeric: tabular-nums;
+}
+
 #legend li {
   display: flex;
   align-items: center;
@@ -1470,4 +1502,21 @@ table.resolved td {
 
 .draft .making {
   font-size: 16px;
+}
+
+/* The new-world form's history (phase H1). */
+.history-fields .preset {
+  margin-left: 4px;
+}
+
+.history-summary table {
+  border-collapse: collapse;
+  margin: 4px 0 12px;
+}
+
+.history-summary th,
+.history-summary td {
+  padding: 2px 10px 2px 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
 }

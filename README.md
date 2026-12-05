@@ -66,7 +66,13 @@ port 3001: open `http://<that machine>:3001/`. The app opens on the
 From there:
 
 - **New world** makes a world from a seed and options and shows it before it
-  is kept (see below).
+  is kept (see below). Give it a run-to year (with presets of 300 and 1,000)
+  and the cultures of each people, and history makes its towns, states and
+  cultures; the preview says what history came to. A world made so has a
+  **year slider** along the top of its map: drag it, or press Play, to see
+  the towns that stood in each year, sized by their people then, and the land
+  each state held. The server works out every year from the snapshot at or
+  before it.
 - **Open** opens a world for everyone viewing this server. **Edit** changes
   its details and names. **Copy** saves a copy. **Delete** moves it to the
   **trash**, with an Undo.
@@ -214,11 +220,11 @@ and the library, drafts and edits answer 409.
 | `POST /api/worlds/world-3/edits` with one edit or a list | Applies them all or none, stores them and logs them. `{"kind": "world-info", "name": "…", "currentYear": 900, "eraName": "…"}` or `{"kind": "rename", "entityId": "settlement-641", "name": "…"}` (a state or province may also take `fullName`) |
 | `GET /api/worlds/world-3/edits` | The edit log, newest first, in pages |
 | `GET /api/worlds/world-3/names` | The world's details, and its settlements, states, provinces, religions and rivers with their names |
-| `GET /api/worldgen/options` | What the new-world form offers: templates, ranges, the usual size, sizes with their cost |
+| `GET /api/worldgen/options` | What the new-world form offers: templates, ranges, the usual size, sizes with their cost; and, when the pack has a history file, its peoples and the run-to presets |
 | `GET /api/worldgen/seed` | A fresh seed |
-| `POST /api/drafts` with world options | Starts a draft, discarding any there was; options are checked first and refused by name. Answers 202 |
+| `POST /api/drafts` with world options | Starts a draft, discarding any there was; options are checked first and refused by name. Answers 202. With `runTo` (and optionally `peoples`, such as `{"human": 6, "orc": 3}`), history makes the towns, states and cultures |
 | `GET /api/drafts/current` | The draft's state (`generating`, `importing`, `ready`, `failed` with why) and seconds; `null` when there is none |
-| `GET /api/drafts/draft-1/map`, `/summary` | A ready draft's map (as `/api/map`) and its counts, warnings and every option as used |
+| `GET /api/drafts/draft-1/map`, `/summary` | A ready draft's map (as `/api/map`) and its counts, warnings and every option as used; for a history, what it came to: towns, states, land claimed, the largest town, and each people's cultures, towns and share of the land |
 | `POST /api/drafts/draft-1/keep` with `{"name": "…", "open": true}` | Keeps it in the library and, by default, opens it |
 | `DELETE /api/drafts/draft-1` | Discards it |
 
@@ -226,8 +232,10 @@ and the library, drafts and edits answer 409.
 
 | Request | Returns |
 | --- | --- |
-| `GET /api/world` | The world summary: name, year, era, map size, entity counts |
+| `GET /api/world` | The world summary: name, year, era, map size, entity counts; for a world with a history, its run-to year and the years it kept a snapshot of |
 | `GET /api/map` | The map geometry: cells, states, rivers, routes, settlement markers |
+| `GET /api/history` | A world's history: its run-to year and snapshot years. 404 for a world made without one |
+| `GET /api/history/300` | The world as it stood in that year, at the snapshot at or before it: each cell's state by number, in the order of the map's cells (0 for none), and the settlements that existed with their people then. The server works out the cells by history's claim search |
 | `GET /api/settlements` | The list of settlements |
 | `GET /api/settlements/settlement-641` | One settlement's brief, which says for each route exit the settlement it leads to |
 | `GET /api/settlements/settlement-641/draw` | The settlement's draw with its breakdown by term, the travellers its rules expect in a day, and whether it has a visitors' quarter |

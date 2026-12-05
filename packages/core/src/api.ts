@@ -15,6 +15,8 @@ import type { LoggedEdit } from './edit/records.ts';
 export interface WorldSummary {
   info: WorldInfo;
   counts: ImportReport['counts'];
+  /** For a world made with a run-to year: what the year slider needs. */
+  history?: HistoryOverview;
 }
 
 export interface SettlementListItem {
@@ -114,6 +116,26 @@ export interface DraftSummary {
   counts: ImportReport['counts'];
   warnings: ImportReport['warnings'];
   seconds: number;
+  /** What history came to, for a draft made with a run-to year. */
+  history?: HistoryPreview;
+}
+
+/** What a history came to (phase H1): for the draft preview. */
+export interface HistoryPreview {
+  runTo: number;
+  towns: number;
+  states: number;
+  /** Share of habitable land claimed. */
+  claimed: number;
+  largest: { id: string; name: string; population: number; people: string };
+  /** Each people asked for, in the pack's order: its cultures, its towns and its share of habitable land. */
+  peoples: Array<{ id: string; name: string; cultures: number; towns: number; share: number }>;
+}
+
+/** A world's history, for the year slider: the year it ran to and the years it kept a snapshot of. */
+export interface HistoryOverview {
+  runTo: number;
+  years: number[];
 }
 
 /**

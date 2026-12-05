@@ -5,7 +5,7 @@
  * port, a walled town and the two smallest villages are laid out and keep every layout invariant.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type SettlementBrief, checkLayout, generateCity, generateLayout } from '@worldsim/core';
+import { type SettlementBrief, checkLayout, generateCity, generateLayout, historyFrame } from '@worldsim/core';
 import { medievalPack } from '../../core/test/pack.ts';
 import { type MadeWorld, WorldOptionsError, culturesFor, loadGenerator, makeWorld } from '../src/index.ts';
 
@@ -64,6 +64,12 @@ describe('a world made with a run-to year', () => {
     expect(cultures.map((culture) => [culture.nameBase.id, culture.people, culture.species])).toEqual(
       made.history!.cultures.map((culture) => [culture.nameBase, culture.people, history.peoples[culture.people]!.species]),
     );
+  });
+
+  it("works out the year slider's last frame from the world's own cells as the history's last claim", () => {
+    const frame = historyFrame(made.world, 600)!;
+    expect(frame.cellStates).toEqual(made.history!.cellState.map((state) => state + 1));
+    expect(frame.settlements.map((item) => item.population)).toEqual(made.world.settlements.map((brief) => brief.population));
   });
 
   it('puts every town on a route', () => {
