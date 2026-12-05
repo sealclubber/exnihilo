@@ -7,6 +7,7 @@ export { deriveSeed } from './seed.ts';
 export { findDanglingReferences } from './references.ts';
 export { importAfmg, AfmgImportError, type ImportResult } from './afmg/importer.ts';
 export * from './pack/schema.ts';
+export * from './pack/history.ts';
 export * from './city/records.ts';
 export {
   generateCity,
