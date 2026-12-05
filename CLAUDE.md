@@ -52,7 +52,7 @@ vendored in `packages/worldgen` and run headless (phase 7A).
 | Type-check only | `npm run typecheck` |
 | Build the client and start the app on one port | `npm start` |
 | Import an AFMG export into the library | `npm run import -- fixtures/afmg/lomia.json [--name <name>]` |
-| Make a world from a seed into the library | `npm run world -- [--seed <seed>] [--template <id>] [--points <number>] [--name <name>]` |
+| Make a world from a seed into the library | `npm run world -- [--seed <seed>] [--template <id>] [--points <number>] [--name <name>] [--run-to <year> [--peoples human:6,orc:3]]` |
 | Start the API server | `npm run server` |
 | Start the client, reloading on edits | `npm run client` |
 | Generate one city | `npm run generate -- <settlement id>` |

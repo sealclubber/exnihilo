@@ -152,6 +152,27 @@ the pins a browser keeps ignored, so the same three choices always make the
 same world. It takes about 2 s at 20,000 points. The first run builds AFMG's
 bundle (`packages/worldgen/dist/afmg.mjs`, built, not committed).
 
+### With a history (phase H1)
+
+```sh
+npm run world -- --seed 1127 --template continents --points 10000 --run-to 600 [--peoples human:4,orc:3,dwarf:3,elf:3]
+```
+
+With `--run-to`, the towns, states and cultures come from history in place
+of AFMG's (`packages/core/src/history`, by the pack's `history.yaml`). Each
+culture founds a capital on the best land for its people at year 0; then,
+every year to the run-to year, towns claim the land around them, grow toward
+what it feeds, suffer strife, and send settlers to the best unclaimed land
+within reach. AFMG's later steps then lay routes, provinces and religions
+around the towns history placed, and name them from each culture's name base.
+`--peoples` says how many cultures each people of the pack gets; without it
+the pack's first people (human) gets as many as AFMG rolls states. The
+command prints what history came to: towns, states, land claimed, the
+largest town and each people's share. The world keeps its history (the
+settings it was run with, its towns, chronicle and a snapshot every
+`snapshotEvery` years), and each settlement its founding year. A world made
+without `--run-to` is made by AFMG alone, as before.
+
 AFMG's history layer (wars, regiments, zones, journeys) and coats of arms are
 made but not read: the importer reads the terrain, the settlements, the
 states, provinces, cultures, religions, rivers and routes. A state of a world
