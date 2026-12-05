@@ -29,7 +29,8 @@
 
 # The peoples a world's cultures can belong to. A culture is a people paired
 # with one of its name bases, which its own name and its towns' names are made
-# from. Name bases are AFMG's, by ID.
+# from.
+#   names      the name bases its cultures may use: AFMG's, by ID
 #   growth     yearly growth of a town far below its capacity (0.01 is 1%)
 #   strife     chance in a year that a state of this people with
 #              `strife.towns` towns suffers a strife; it scales with the
@@ -39,42 +40,42 @@ peoples:
   human:
     name: Human
     species: human
-    nameBases: [english, gothic, roman, human-generic]
+    names: [english, gothic, roman, human-generic]
     growth: 0.010
     strife: 0.030
     settling: standard
   orc:
     name: Orc
     species: human
-    nameBases: [orc]
+    names: [orc]
     growth: 0.014
     strife: 0.075
     settling: standard
   dwarf:
     name: Dwarf
     species: human
-    nameBases: [dwarven]
+    names: [dwarven]
     growth: 0.008
     strife: 0.015
     settling: standard
   gnome:
     name: Gnome
     species: human
-    nameBases: [gnome]
+    names: [gnome]
     growth: 0.008
     strife: 0.015
     settling: standard
   elf:
     name: Elf
     species: human
-    nameBases: [quenya, sindarin]
+    names: [quenya, sindarin]
     growth: 0.006
     strife: 0.006
     settling: standard
   drow:
     name: Drow
     species: human
-    nameBases: [dark-elven]
+    names: [dark-elven]
     growth: 0.006
     strife: 0.006
     settling: standard

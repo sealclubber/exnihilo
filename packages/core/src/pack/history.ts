@@ -19,7 +19,7 @@ const PeopleSchema = z.strictObject({
   /** The species of the pack whose households its towns are made with. */
   species: id,
   /** AFMG's name bases, by ID, that this people's cultures may be named from. */
-  nameBases: z.array(id).min(1),
+  names: z.array(id).min(1),
   /** Yearly growth of a town far below its capacity. */
   growth: nonNegative,
   /** Chance in a year of a strife for a state of `strife.towns` towns. */
@@ -82,7 +82,7 @@ export function checkHistory(history: HistorySettings, species: ReadonlySet<stri
     const where = `history: the people "${peopleId}"`;
     if (!species.has(people.species)) problems.push(`${where} names the species "${people.species}", which species does not define`);
     if (!(people.settling in history.settling)) problems.push(`${where} names the settling block "${people.settling}", which history.settling does not define`);
-    if (new Set(people.nameBases).size !== people.nameBases.length) problems.push(`${where} lists a name base more than once`);
+    if (new Set(people.names).size !== people.names.length) problems.push(`${where} lists a name base more than once`);
   }
   for (const [name, settling] of Object.entries(history.settling)) {
     const where = `history: the settling block "${name}"`;

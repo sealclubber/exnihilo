@@ -8,6 +8,7 @@ export { findDanglingReferences } from './references.ts';
 export { importAfmg, AfmgImportError, type ImportResult } from './afmg/importer.ts';
 export * from './pack/schema.ts';
 export * from './pack/history.ts';
+export * from './history/terrain.ts';
 export * from './city/records.ts';
 export {
   generateCity,
@@ -61,3 +62,9 @@ export {
 } from './avatar/avatar.ts';
 export * from './edit/records.ts';
 export { applyEdit, applyEdits, changedEntities, parseEdit, EditError } from './edit/apply.ts';
+export * from './history/records.ts';
+export { FoundedSchema, type Founded } from './history/founding.ts';
+export { StrifeSchema, type Strife } from './history/strife.ts';
+export { runHistory, HistoryError, type HistoryInput } from './history/simulate.ts';
+export { historyProblems } from './history/invariants.ts';
+export { claimedAt } from './history/claimed.ts';

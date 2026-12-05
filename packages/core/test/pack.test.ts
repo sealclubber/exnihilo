@@ -299,7 +299,7 @@ describe('pack validation', () => {
     ['a chain stop at a building type that does not exist', (raw) => raw.visits.visits.find((entry: any) => entry.id === 'marketing').stops[0].destinations.push('bazaar'), /visits: "marketing" names the building type "bazaar", which does not exist/],
     ['a people of a species that does not exist', (raw) => (raw.history.peoples.orc.species = 'orc'), /history: the people "orc" names the species "orc", which species does not define/],
     ['a people with a settling block that does not exist', (raw) => (raw.history.peoples.dwarf.settling = 'mountain'), /history: the people "dwarf" names the settling block "mountain", which history.settling does not define/],
-    ['a people with no name base', (raw) => (raw.history.peoples.elf.nameBases = []), /^history at peoples\.elf\.nameBases/],
+    ['a people with no name base', (raw) => (raw.history.peoples.elf.names = []), /^history at peoples\.elf\.names/],
     ['a strife chance above 1', (raw) => (raw.history.peoples.orc.strife = 1.5), /^history at peoples\.orc\.strife/],
     ['a strife loss the wrong way round', (raw) => (raw.history.strife.loss = { min: 0.4, max: 0.1 }), /^history at strife\.loss: min must not be greater than max/],
     ['mountains lower than hills', (raw) => (raw.history.settling.standard.mountains.from = 30), /history: the settling block "standard" has mountains from a lower height than hills/],
@@ -374,7 +374,7 @@ describe("the medieval pack's history file", () => {
   const history = medievalPack().history!;
 
   it('has the six peoples of the prototype, all made with human households for now', () => {
-    expect(Object.fromEntries(Object.entries(history.peoples).map(([id, people]) => [id, [people.growth, people.strife, people.nameBases.join(' ')]]))).toEqual({
+    expect(Object.fromEntries(Object.entries(history.peoples).map(([id, people]) => [id, [people.growth, people.strife, people.names.join(' ')]]))).toEqual({
       human: [0.01, 0.03, 'english gothic roman human-generic'],
       orc: [0.014, 0.075, 'orc'],
       dwarf: [0.008, 0.015, 'dwarven'],
