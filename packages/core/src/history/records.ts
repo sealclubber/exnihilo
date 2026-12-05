@@ -4,6 +4,7 @@
  * onward, in the same order.
  */
 import { z } from 'zod';
+import { HistorySettingsSchema } from '../pack/history.ts';
 import { FoundedSchema } from './founding.ts';
 import { StrifeSchema } from './strife.ts';
 
@@ -59,3 +60,20 @@ export interface HistoryResult {
   /** Milliseconds spent in the claim and in founding, when a clock was given. */
   timing?: { claim: number; found: number };
 }
+
+/**
+ * A world's history, kept with it: what it was run with, its towns in their own numbering, the chronicle and the
+ * snapshots. Absent in a world made without one. The towns are the world's settlements: town `k` is
+ * `settlement-(k + 1)`, its state `state-(state + 1)` and its culture `culture-(culture + 1)`.
+ */
+export const WorldHistorySchema = z.strictObject({
+  runTo: index,
+  /** The pack's history file as it was when the world was made: the year slider claims cells by it. */
+  settings: HistorySettingsSchema,
+  cultures: z.array(HistoryCultureSchema),
+  towns: z.array(HistoryTownSchema),
+  chronicle: z.array(ChronicleEntrySchema),
+  snapshots: z.array(SnapshotSchema),
+  shares: z.strictObject({ byPeople: z.record(id, z.number().min(0).max(1)), claimed: z.number().min(0).max(1) }),
+});
+export type WorldHistory = z.infer<typeof WorldHistorySchema>;

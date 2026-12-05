@@ -3,6 +3,9 @@
  * read by the importer like any export. `core` never depends on this package; the server does.
  */
 import {
+  type HistoryCulture,
+  type HistoryResult,
+  type HistorySettings,
   type ImportReport,
   type ResolvedWorldOptions,
   type World,
@@ -10,12 +13,17 @@ import {
   type WorldOptionsForm,
   WORLD_OPTION_RANGES,
   WorldOptionsSchema,
+  historyProblems,
   importAfmg,
+  joinHistory,
+  runHistory,
 } from '@worldsim/core';
-import { type AfmgOptions, type Settings, loadGenerator } from './generator.ts';
+import { type AfmgOptions, type Handover, type HistoryHook, type Settings, loadGenerator } from './generator.ts';
+import { terrainOf } from './terrain.ts';
 import { DEFAULT_POINTS, DEFAULT_SIZE, SIZES, makeSeed, resolvedOptions, toAfmgOptions, unknownTemplate } from './options.ts';
 
-export type { AfmgOptions, Generated, Generator, Settings } from './generator.ts';
+export type { AfmgOptions, Generated, Generator, Handover, HistoryHook, Settings } from './generator.ts';
+export { terrainOf } from './terrain.ts';
 export { loadGenerator } from './generator.ts';
 
 /** AFMG's export of a world made from `options`, as the object a downloaded `.json` file parses to. */
@@ -60,6 +68,50 @@ export interface MadeWorld {
   world: World;
   report: ImportReport;
   options: ResolvedWorldOptions;
+  /** History's result, for a world made with a run-to year. The world holds it too, as `world.history`. */
+  history?: HistoryResult;
+}
+
+/**
+ * The cultures a history is asked for: each people's count, in the order the pack lists its peoples, dealt out one
+ * people at a time so that no people takes every best site before the next places its first capital. A people's
+ * cultures take its name bases in turn. Throws a `WorldOptionsError` naming a people the pack does not have.
+ */
+export function culturesFor(peoples: Record<string, number>, settings: HistorySettings): HistoryCulture[] {
+  for (const people of Object.keys(peoples)) {
+    if (!(people in settings.peoples)) throw new WorldOptionsError(`world options: peoples: "${people}" is not one of the pack's peoples (${Object.keys(settings.peoples).join(', ')})`);
+  }
+  const queues = Object.entries(settings.peoples).map(([people, entry]) => ({ people, names: entry.names, count: peoples[people] ?? 0, made: 0 }));
+  const cultures: HistoryCulture[] = [];
+  while (queues.some((queue) => queue.made < queue.count)) {
+    for (const queue of queues) {
+      if (queue.made >= queue.count) continue;
+      cultures.push({ people: queue.people, nameBase: queue.names[queue.made % queue.names.length]! });
+      queue.made++;
+    }
+  }
+  if (cultures.length === 0) throw new WorldOptionsError('world options: peoples: a history needs at least one culture');
+  return cultures;
+}
+
+/** Checks the history part of a world's options against the pack's history, or throws a `WorldOptionsError`. */
+export function checkHistoryOptions(options: WorldOptions, settings: HistorySettings | undefined): void {
+  if (options.runTo === undefined) {
+    if (options.peoples !== undefined) throw new WorldOptionsError('world options: peoples: give a run-to year too, or leave peoples out');
+    return;
+  }
+  if (!settings) throw new WorldOptionsError('world options: runTo: the setting pack has no history file, so a world cannot be made with a run-to year');
+  if (options.peoples !== undefined) culturesFor(options.peoples, settings);
+}
+
+/** History's result in AFMG's numbering, 0 being none. */
+function handoverOf(result: HistoryResult): Handover {
+  const capitalCell = new Map(result.towns.filter((town) => town.capital).map((town) => [town.culture, town.cell]));
+  return {
+    cultures: result.cultures.map((culture, index) => ({ base: culture.nameBase, center: capitalCell.get(index)! })),
+    towns: result.towns.map((town) => ({ cell: town.cell, population: town.population, state: town.state + 1, capital: town.capital })),
+    cellState: result.cellState.map((state) => state + 1),
+  };
 }
 
 /**
@@ -82,13 +134,53 @@ export function parseWorldOptions(given: unknown, templateIds: readonly string[]
   return { ...parsed.data, seed: parsed.data.seed ?? makeSeed() };
 }
 
-/** Makes a world from our options. Fields left out are rolled from the seed; `options` in the result has them all. */
-export async function makeWorld(given: unknown): Promise<MadeWorld> {
+/**
+ * A hook that runs history on AFMG's terrain, for a world made with a run-to year, and the result once it has run.
+ * Without `peoples`, the pack's first people gets as many cultures as AFMG rolled states.
+ */
+export function historyHook(options: WorldOptions & { seed: string; runTo: number }, settings: HistorySettings): { hook: HistoryHook; result: () => HistoryResult; peoples: () => Record<string, number> } {
+  let result: HistoryResult | undefined;
+  let peoples: Record<string, number> | undefined;
+  const hook: HistoryHook = ({ pack, grid, options: afmg }) => {
+    const terrain = terrainOf(pack, grid, afmg);
+    peoples = options.peoples ?? { [Object.keys(settings.peoples)[0]!]: afmg.generation.states.limit as number };
+    result = runHistory({ terrain, settings, cultures: culturesFor(peoples, settings), runTo: options.runTo, seed: options.seed });
+    const problems = historyProblems(result, terrain, settings);
+    if (problems.length > 0) throw new Error(`the history broke ${problems.length} rules:\n  ${problems.slice(0, 10).join('\n  ')}`);
+    return handoverOf(result);
+  };
+  return {
+    hook,
+    result: () => {
+      if (!result) throw new Error('the history did not run');
+      return result;
+    },
+    peoples: () => peoples!,
+  };
+}
+
+/**
+ * Makes a world from our options. Fields left out are rolled from the seed; `options` in the result has them all. With
+ * a run-to year, history makes the towns, states and cultures, by the pack's history file (`history`).
+ */
+export async function makeWorld(given: unknown, history?: HistorySettings): Promise<MadeWorld> {
   const options = await checkWorldOptions(given);
-  const generated = await (await loadGenerator()).generate(...toAfmgOptions(options));
+  checkHistoryOptions(options, history);
+  const [afmgOptions, settings] = toAfmgOptions(options);
+  const run = options.runTo !== undefined ? historyHook({ ...options, runTo: options.runTo }, history!) : undefined;
+  const generated = await (await loadGenerator()).generate(afmgOptions, { ...settings, ...(run && { history: run.hook }) });
   const exported = JSON.parse(generated.json);
-  const { world, report } = importAfmg(exported);
-  return { exported, world, report, options: resolvedOptions(generated.options) };
+  const imported = importAfmg(exported);
+  const resolved = resolvedOptions(generated.options);
+  if (!run) return { exported, world: imported.world, report: imported.report, options: resolved };
+  const result = run.result();
+  return {
+    exported,
+    world: joinHistory(imported.world, result, history!),
+    report: imported.report,
+    options: { ...resolved, runTo: result.runTo, peoples: run.peoples() },
+    history: result,
+  };
 }
 
 /** What the new-world form offers: the templates, each number's range, the usual size, and the sizes to pick from. */

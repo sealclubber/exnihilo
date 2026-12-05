@@ -24,7 +24,24 @@ export type AfmgOptions = { [key: string]: unknown };
  */
 export interface Settings {
   roll?: boolean;
+  /**
+   * Make the towns, cultures and states from a history in place of AFMG's (phase H1): called once AFMG's terrain
+   * steps are done, with its `pack`, `grid` and `options`, it returns what to hand over.
+   */
+  history?: HistoryHook;
 }
+
+/**
+ * History's result in AFMG's numbering, 0 being none: culture `k + 1` is `cultures[k]`, and state `k + 1` is culture
+ * `k + 1`'s. Towns are capitals first, in their states' order, with whole people.
+ */
+export interface Handover {
+  cultures: Array<{ base: string; center: number }>;
+  towns: Array<{ cell: number; population: number; state: number; capital: boolean }>;
+  cellState: ArrayLike<number>;
+}
+
+export type HistoryHook = (made: { pack: any; grid: any; options: any }) => Handover | Promise<Handover>;
 
 export type GenerateWorld = (options?: AfmgOptions, settings?: Settings) => Promise<Generated>;
 
@@ -35,6 +52,12 @@ export interface Generator {
   templateIds: () => Promise<string[]>;
   /** The same templates, each with its English name. */
   templates: () => Promise<Array<{ id: string; name: string }>>;
+  /** The step IDs of AFMG's generation pipeline, and of the history run, each in its order. */
+  afmgStepIds: () => Promise<string[]>;
+  historyStepIds: () => Promise<string[]>;
+  /** AFMG's steps the history run replaces, and the steps it adds. */
+  replacedSteps: readonly string[];
+  addedSteps: readonly string[];
 }
 
 let loading: Promise<Generator> | undefined;
@@ -49,7 +72,15 @@ const stale = () => {
 export function loadGenerator(): Promise<Generator> {
   return (loading ??= (async () => {
     if (stale()) await buildBundle();
-    const bundle = (await import(pathToFileURL(bundlePath).href)) as { generateWorld: GenerateWorld } & Omit<Generator, 'generate'>;
-    return { generate: bundle.generateWorld, templateIds: bundle.templateIds, templates: bundle.templates };
+    const bundle = (await import(pathToFileURL(bundlePath).href)) as { generateWorld: GenerateWorld; REPLACED_STEPS: string[]; ADDED_STEPS: string[] } & Omit<Generator, 'generate' | 'replacedSteps' | 'addedSteps'>;
+    return {
+      generate: bundle.generateWorld,
+      templateIds: bundle.templateIds,
+      templates: bundle.templates,
+      afmgStepIds: bundle.afmgStepIds,
+      historyStepIds: bundle.historyStepIds,
+      replacedSteps: bundle.REPLACED_STEPS,
+      addedSteps: bundle.ADDED_STEPS,
+    };
   })());
 }

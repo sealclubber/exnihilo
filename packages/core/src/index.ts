@@ -68,3 +68,4 @@ export { StrifeSchema, type Strife } from './history/strife.ts';
 export { runHistory, HistoryError, type HistoryInput } from './history/simulate.ts';
 export { historyProblems } from './history/invariants.ts';
 export { claimedAt } from './history/claimed.ts';
+export { joinHistory, HistoryJoinError } from './history/join.ts';
