@@ -6,15 +6,14 @@
  * route exit the name, culture and state of the settlement it leads to), and a rename changes every copy.
  */
 import { type EntityKind, type World, WorldSchema } from '../schema.ts';
-import { RENAMEABLE, RENAME_REFUSED, type Renameable, type WorldEdit, WorldEditSchema } from './records.ts';
+import { placeTown } from './place.ts';
+import { type PlacedTown, PlaceTownEditSchema, RENAMEABLE, RENAME_REFUSED, RenameEditSchema, type Renameable, type WorldEdit, WorldInfoEditSchema } from './records.ts';
 
-/** Raised for an edit that cannot be applied. Names the field or entity at fault. */
-export class EditError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'EditError';
-  }
-}
+import { EditError } from './error.ts';
+
+export { EditError };
+
+const SCHEMAS = { 'world-info': WorldInfoEditSchema, rename: RenameEditSchema, 'place-town': PlaceTownEditSchema } as const;
 
 const LIST: Record<Renameable, 'settlements' | 'states' | 'provinces' | 'religions' | 'rivers'> = {
   settlement: 'settlements',
@@ -26,19 +25,17 @@ const LIST: Record<Renameable, 'settlements' | 'states' | 'provinces' | 'religio
 
 /** Checks an edit's shape, or throws an `EditError` naming the field at fault. */
 export function parseEdit(given: unknown): WorldEdit {
-  const parsed = WorldEditSchema.safeParse(given);
-  if (parsed.success) return parsed.data;
   const kind = typeof given === 'object' && given !== null ? (given as { kind?: unknown }).kind : undefined;
-  if (kind !== 'world-info' && kind !== 'rename') throw new EditError(`an edit's kind must be world-info or rename, but is ${JSON.stringify(kind)}`);
-  // Of a union, the member the kind names says what is wrong.
-  const member = kind === 'world-info' ? WorldEditSchema.options[0] : WorldEditSchema.options[1];
-  const issue = member.safeParse(given).error?.issues[0] ?? parsed.error.issues[0]!;
+  if (typeof kind !== 'string' || !Object.hasOwn(SCHEMAS, kind)) throw new EditError(`an edit's kind must be world-info, rename or place-town, but is ${JSON.stringify(kind)}`);
+  const parsed = SCHEMAS[kind as keyof typeof SCHEMAS].safeParse(given);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0]!;
   throw new EditError(`${kind} edit: ${issue.path.join('.') || 'the edit'}: ${issue.message}`);
 }
 
 export function applyEdit(world: World, given: unknown): World {
   const edit = parseEdit(given);
-  const next = edit.kind === 'world-info' ? editInfo(world, edit) : rename(world, edit);
+  const next = edit.kind === 'world-info' ? editInfo(world, edit) : edit.kind === 'rename' ? rename(world, edit) : place(world, edit);
   const checked = WorldSchema.safeParse(next);
   if (!checked.success) throw new EditError(`the edit would leave the world outside the world format: ${checked.error.issues[0]?.message}`);
   return next;
@@ -54,6 +51,35 @@ export function applyEdits(world: World, edits: readonly unknown[]): World {
       throw error;
     }
   }, world);
+}
+
+/** The towns that edits applied in order put into a world, by settlement, with what did not meet: to be stored beside it. */
+export function placedTowns(world: World, edits: readonly unknown[]): Map<string, { town: PlacedTown; notes: string[] }> {
+  const placed = new Map<string, { town: PlacedTown; notes: string[] }>();
+  let changed = world;
+  for (const given of edits) {
+    if ((given as { kind?: unknown } | null)?.kind === 'place-town') {
+      const { settlementId, town } = parseEdit(given) as Extract<WorldEdit, { kind: 'place-town' }>;
+      const made = placeTown(changed, settlementId, town);
+      placed.set(settlementId, { town: made.town, notes: made.notes });
+    }
+    changed = applyEdit(changed, given);
+  }
+  return placed;
+}
+
+/** The settlement's brief becomes the placed town's, and the routes that lead to it say its new name and size. */
+function place(world: World, edit: Extract<WorldEdit, { kind: 'place-town' }>): World {
+  const { brief } = placeTown(world, edit.settlementId, edit.town);
+  const { name, population, sizeGroup } = brief;
+  return {
+    ...world,
+    settlements: world.settlements.map((other) => {
+      if (other.id === brief.id) return brief;
+      const routes = mapSome(other.routes, (exit) => (exit.leadsTo?.settlementId === brief.id ? { ...exit, leadsTo: { ...exit.leadsTo, name, population, sizeGroup } } : exit));
+      return routes === other.routes ? other : { ...other, routes };
+    }),
+  };
 }
 
 function editInfo(world: World, edit: Extract<WorldEdit, { kind: 'world-info' }>): World {

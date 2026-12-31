@@ -5,7 +5,7 @@
  * Every change is sent as an edit (`POST /api/worlds/:id/edits`); nothing here writes a world any other way.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { NamedEntity, WorldEdit, WorldEditLog, WorldListItem, WorldNames } from '@worldsim/core';
+import type { NamedEntity, TownBundle, WorldEdit, WorldEditLog, WorldListItem, WorldNames } from '@worldsim/core';
 import { editWorld, fetchEditLog, fetchWorldItem, fetchWorldNames } from '../api.ts';
 import { describeDate, describeEdit, number } from './format.ts';
 import type { Notify } from './types.ts';
@@ -77,6 +77,7 @@ export function EditScreen({ worldId, notify }: { worldId: string; notify: Notif
       </header>
       <Details names={names} send={send} />
       <Names names={names} send={send} />
+      <PlaceTown names={names} send={send} />
       <History log={log} />
     </section>
   );
@@ -167,6 +168,66 @@ function Names({ names, send }: { names: WorldNames; send: Send }) {
         </tbody>
       </table>
       {matching.length > SHOWN && <p className="hint">Showing {SHOWN} of {number(matching.length)}; search to narrow the list.</p>}
+    </section>
+  );
+}
+
+/** Puts a town from the city editor where a settlement is. The server checks it; what did not meet is told in the history. */
+function PlaceTown({ names, send }: { names: WorldNames; send: Send }) {
+  const [town, setTown] = useState<TownBundle | undefined>();
+  const [problem, setProblem] = useState<string | undefined>();
+  const [at, setAt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const target = names.settlements.find((entity) => entity.id === at.trim().split(' ')[0]);
+  const read = (file: File | undefined) => {
+    setTown(undefined);
+    setProblem(undefined);
+    if (!file) return;
+    file.text().then(
+      (text) => {
+        try {
+          const given = JSON.parse(text) as TownBundle;
+          if (given?.format !== 'exnihilo-bespoke-city') throw new Error();
+          setTown(given);
+        } catch {
+          setProblem(`${file.name} is not a city exported for exnihilo by the city editor.`);
+        }
+      },
+      (failure: Error) => setProblem(failure.message),
+    );
+  };
+  return (
+    <section className="edit-section" aria-label="Place a town">
+      <h3>Place a town</h3>
+      <p className="hint">
+        Puts a town made in the city editor where a settlement is. The settlement keeps its state, culture and routes, and takes the town's name, people and streets. This cannot be undone: copy the world
+        first to keep it as it is.
+      </p>
+      <form
+        className="details"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!town || !target || busy) return;
+          setBusy(true);
+          void send({ kind: 'place-town', settlementId: target.id, town }, `${town.brief.name} now stands at ${target.id}.`).then(() => setBusy(false));
+        }}
+      >
+        <label>
+          Town file <input type="file" accept=".json,application/json" onChange={(event) => read(event.target.files?.[0])} />
+        </label>
+        <label>
+          Settlement to replace <input list="place-town-settlements" placeholder="settlement-641" value={at} onChange={(event) => setAt(event.target.value)} />
+        </label>
+        <datalist id="place-town-settlements">
+          {names.settlements.map((entity) => (
+            <option key={entity.id} value={`${entity.id} ${entity.name}`} />
+          ))}
+        </datalist>
+        <button type="submit" className="primary" disabled={!town || !target || busy}>
+          {town && target ? `Put ${town.brief.name} in place of ${target.name}` : 'Place the town'}
+        </button>
+      </form>
+      {problem && <p className="error">{problem}</p>}
     </section>
   );
 }

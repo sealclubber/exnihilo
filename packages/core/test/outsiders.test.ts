@@ -95,8 +95,9 @@ beforeAll(() => {
 }, SLOW);
 
 describe('the medieval pack\'s outsiders', () => {
-  it('has five kinds of traveller, each with a colour, and vagrants, at life version 5', () => {
-    expect(rules.kinds.map((kind) => kind.id)).toEqual(['merchant', 'tourist', 'adventurer', 'mercenary', 'passing-through']);
+  it('has five kinds of traveller and a sixth for a resort alone, each with a colour, and vagrants, at life version 5', () => {
+    expect(rules.kinds.map((kind) => kind.id)).toEqual(['merchant', 'tourist', 'holidaymaker', 'adventurer', 'mercenary', 'passing-through']);
+    expect(rules.kinds.filter((kind) => kind.when !== undefined).map((kind) => [kind.id, kind.when])).toEqual([['holidaymaker', 'resort']]);
     expect(Object.keys(pack.display.travellers!).sort()).toEqual(rules.kinds.map((kind) => kind.id).sort());
     expect(pack.display.vagrants).toMatch(/^#/);
     // Tourists depend on the draw, and on nothing else.

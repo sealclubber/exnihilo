@@ -73,7 +73,7 @@ describe('the staged generator as a layout', () => {
     // Outside stays on the first work day, by where they are spent, and how many of their wanders move.
     const groundAt = outsideGrounds(layout);
     const life = createLife({ city, layout, pack });
-    const where = { lot: 0, courtyard: 0, plaza: 0, street: 0 };
+    const where = { lot: 0, courtyard: 0, plaza: 0, beach: 0, street: 0 };
     let moving = 0;
     for (const plan of life.plansForDay(1)) {
       for (const activity of plan.activities) {

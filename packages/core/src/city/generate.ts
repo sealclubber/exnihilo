@@ -57,7 +57,7 @@ export interface GenerateOptions {
 
 /** Which of the pack's conditions a settlement meets. */
 export function conditionsOf(brief: SettlementBrief): Record<Condition, boolean> {
-  return { ...brief.flags, provinceSeat: brief.isProvinceSeat };
+  return { ...brief.flags, resort: brief.flags.resort === true, provinceSeat: brief.isProvinceSeat };
 }
 
 /**

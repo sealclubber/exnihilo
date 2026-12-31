@@ -96,7 +96,7 @@ export function groundOf(lot: Lot): Ground {
  * lot backs onto; failing that, the nearer of the plaza's open ground and the street in front of its entrance.
  */
 export type OutsideGround =
-  | { kind: 'lot' | 'courtyard' | 'plaza'; polygon: readonly Point[]; footprints: readonly Point[][]; ground: Ground; name: string }
+  | { kind: 'lot' | 'courtyard' | 'plaza' | 'beach'; polygon: readonly Point[]; footprints: readonly Point[][]; ground: Ground; name: string }
   | { kind: 'street' };
 
 /** For each lot of a layout, where someone outside at its building moves about; each worked out once, when first asked. */
@@ -107,7 +107,14 @@ export function outsideGrounds(layout: Pick<Layout, 'lots' | 'places' | 'courtya
   const found = new Map<string, OutsideGround>();
   /** The plazas whose lots have open ground, with it. */
   let plazas: Array<{ polygon: Point[]; lot: Lot; ground: Ground }> | undefined;
+  const beachOf = new Map<string, Layout['places'][number]>();
+  for (const place of layout.places) if (place.kind === 'beach' && place.buildingId !== undefined && !beachOf.has(place.buildingId)) beachOf.set(place.buildingId, place);
   const resolve = (lot: Lot): OutsideGround => {
+    const beach = beachOf.get(lot.buildingId);
+    if (beach) {
+      const ground = groundWithin(beach.polygon, [], lot.entrance.point);
+      if (ground.open) return { kind: 'beach', polygon: beach.polygon, footprints: [], ground, name: `${beach.id}, the beach ${lot.buildingId} keeps` };
+    }
     const own = groundOf(lot);
     if (own.open) return { kind: 'lot', polygon: lot.polygon, footprints: lot.footprints, ground: own, name: `the open ground of ${lot.buildingId}'s lot` };
     const courtyard = courtyardOf.get(lot.id);

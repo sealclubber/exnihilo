@@ -33,5 +33,6 @@ export function describeEdit(logged: LoggedEdit): string {
     ].filter((part) => part !== undefined);
     return `Set the world's ${parts.join(', ')}`;
   }
+  if (edit.kind === 'place-town') return `Put ${edit.name} (${number(edit.population)} people) at ${edit.settlementId}${edit.notes.length > 0 ? `. ${edit.notes.join(' ')}` : ''}`;
   return `Renamed ${edit.entityId} to “${edit.name}”${edit.fullName !== undefined ? ` (${edit.fullName})` : ''}`;
 }

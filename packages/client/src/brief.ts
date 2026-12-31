@@ -72,6 +72,7 @@ const FLAG_LABELS: Array<[keyof SettlementBrief['flags'], string]> = [
 const TERM_LABELS: Record<DrawTerm['term'], string> = {
   ...(Object.fromEntries(FLAG_LABELS) as Record<keyof SettlementBrief['flags'], string>),
   provinceSeat: 'Seat of the province',
+  resort: 'Resort',
   population: 'Population',
   specialties: 'Specialties',
 };
@@ -124,7 +125,8 @@ export function describeBrief(brief: SettlementBrief, world?: WorldInfo, draw?: 
 
   sections.push({
     heading: 'Features',
-    rows: FLAG_LABELS.map(([flag, label]) => [label, brief.flags[flag] ? 'Yes' : 'No']),
+    // A resort is so rare that only one says so.
+    rows: [...FLAG_LABELS.map(([flag, label]): [string, string] => [label, brief.flags[flag] ? 'Yes' : 'No']), ...(brief.flags.resort ? [['Resort', 'Yes'] as [string, string]] : [])],
   });
 
   sections.push({

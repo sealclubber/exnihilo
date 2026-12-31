@@ -1,8 +1,8 @@
 # Buildings that a flag or status adds, civic buildings that a settlement has
 # by its size, and the fixed posts they create.
 #
-#   when      optional: capital, port, citadel, walls, plaza, temple, shantyTown
-#             or provinceSeat. Left out, the building depends only on size.
+#   when      optional: capital, port, citadel, walls, plaza, temple, shantyTown,
+#             provinceSeat or resort. Left out, the building depends only on size.
 #   minPopulation  optional: a settlement with fewer residents has none
 #   district  the kind of district the building prefers
 #   spread    optional. true: instead of preferring a district, the buildings
@@ -205,3 +205,31 @@
   posts:
     - {occupation: gaming-keeper, count: {fixed: 1}}
     - {occupation: table-keeper, count: {perResidents: 10000, min: 1}}
+
+# --- Resort ----------------------------------------------------------------
+# Only in a settlement flagged as a resort. No imported or generated world has
+# one: a town made by hand in the city editor can be. PLACEHOLDERS, for
+# review, as in the visitors' quarter: the two types, their names and counts.
+
+# Rooms let to people who come for a week. One keeper's household in each.
+- id: guest-house
+  name: Guest house
+  when: resort
+  district: visitors
+  alwaysOpen: true
+  proprietorLivesIn: true
+  count: {perTravellers: 6, min: 2}
+  posts:
+    - {occupation: guest-house-keeper, count: {perTravellers: 6, min: 2}}
+    - {occupation: housemaid, count: {perTravellers: 4, min: 2}}
+
+# Where people go down to the sand, and leave their clothes. Where the layout
+# gives a station a stretch of beach, whoever is outside there is on it.
+- id: bathing-station
+  name: Bathing station
+  when: resort
+  district: visitors
+  openAir: true
+  count: {perThousand: 0.5, min: 1, max: 24}
+  posts:
+    - {occupation: bathing-attendant, count: {perThousand: 1.5, min: 2}}

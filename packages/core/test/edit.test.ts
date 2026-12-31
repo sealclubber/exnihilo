@@ -98,7 +98,7 @@ describe('edits refused', () => {
   };
 
   it.each([
-    [{ kind: 'paint' }, /^an edit's kind must be world-info or rename, but is "paint"/],
+    [{ kind: 'paint' }, /^an edit's kind must be world-info, rename or place-town, but is "paint"/],
     [{ kind: 'world-info' }, /^world-info edit: the edit: a world-info edit needs at least one of name, currentYear and eraName/],
     [{ kind: 'world-info', name: '  ' }, /^world-info edit: name: /],
     [{ kind: 'world-info', currentYear: 1.5 }, /^world-info edit: currentYear: /],

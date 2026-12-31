@@ -9,7 +9,7 @@ describe('the medieval pack', () => {
 
   it('loads and names itself', () => {
     expect(pack.pack.name).toBe('medieval');
-    expect(pack.pack.version).toBe('0.22.0');
+    expect(pack.pack.version).toBe('0.23.0');
   });
 
   it('has the seven categories with the base shares', () => {
@@ -37,6 +37,7 @@ describe('the medieval pack', () => {
         port: { trade: 1.3 },
         capital: { services: 1.5, luxury: 2, military: 1.5 },
         provinceSeat: { services: 1.2 },
+        resort: { services: 1.3, food: 1.2 },
       },
     });
   });

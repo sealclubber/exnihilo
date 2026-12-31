@@ -54,7 +54,7 @@ export class WorldSession {
     this.geometry = JSON.stringify(mapGeometry(parts.world));
     this.settlements = JSON.stringify(settlementList(parts.world));
     this.briefs = new Map(parts.world.settlements.map((brief) => [brief.id, brief]));
-    this.cities = new CityCache(parts.pack);
+    this.cities = new CityCache(parts.pack, (id) => parts.store?.loadTown(id));
   }
 
   /**

@@ -36,7 +36,7 @@ import { type WanderHabit, clipWander, makeWander, outsideGrounds, streetGround 
 import { type OutsiderVisit, type SettingPack, type SleepingPlace, type Species, type TravellerKind, type VisitStop, outsiderStopsOf, placeFlagsOf, sleepLength } from '../pack/schema.ts';
 import type { Point, SettlementBrief } from '../schema.ts';
 import { deriveSeed } from '../seed.ts';
-import { type Draw, arrivalRate, drawOf } from './draw.ts';
+import { type Draw, arrivalRate, conditionsOf, drawOf } from './draw.ts';
 import type { Outsider, Party, RouteEnd, Traveller, Vagrant } from './records.ts';
 
 export class OutsidersError extends Error {
@@ -201,7 +201,9 @@ export function createOutsiders(inputs: OutsidersInputs): Outsiders {
   const seedText = String(seed);
   const number = idNumber(brief.id);
   const rules = pack.travellers;
-  const kinds = rules?.kinds ?? [];
+  // A kind that waits on a condition the settlement does not meet never comes.
+  const conditions = conditionsOf(brief);
+  const kinds = (rules?.kinds ?? []).filter((kind) => kind.when === undefined || conditions[kind.when]);
   const finder = inputs.finder ?? createPathFinder(layout);
   const hours = inputs.hours ?? createWorkingHours({ city, pack, seed });
   const checksHours = pack.visits.openingHours === true;

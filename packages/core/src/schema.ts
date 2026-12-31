@@ -198,6 +198,8 @@ export const SettlementFlagsSchema = z.strictObject({
   plaza: z.boolean(),
   temple: z.boolean(),
   shantyTown: z.boolean(),
+  /** A place people go for its beaches. No importer or generator gives it: only a town made by hand has it, so left out means not. */
+  resort: z.boolean().optional(),
 });
 export type SettlementFlags = z.infer<typeof SettlementFlagsSchema>;
 

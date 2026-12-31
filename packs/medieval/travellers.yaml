@@ -13,7 +13,7 @@
 #
 # draw      how much a settlement attracts visitors who have no business there
 #   conditions   what each flag and status adds: capital, port, citadel,
-#                walls, plaza, temple, shantyTown, provinceSeat
+#                walls, plaza, temple, shantyTown, provinceSeat, resort
 #   population   {perThousand, max}: so much for every thousand residents
 #   specialties  {perTag, maxTags}: so much for each specialty tag
 #   floor        below this the settlement draws no such visitors at all
@@ -25,6 +25,8 @@
 #           to anyone.
 #
 # kinds     the kinds of traveller
+#   when           optional: a condition, as in landmarks.yaml. The kind comes
+#                  only to settlements that meet it.
 #   arrivals       parties arriving in a day, on average: the sum of `base`,
 #                  `perThousandResidents` for every thousand residents,
 #                  `perExit` for each route exit by kind of route (road,
@@ -68,6 +70,8 @@ draw:
     provinceSeat: 3
     plaza: 2
     walls: 1
+    # People go to a resort for itself, as they do to a capital.
+    resort: 10
   population: {perThousand: 0.25, max: 12}
   specialties: {perTag: 0.5, maxTags: 3}
   floor: 5
@@ -110,6 +114,14 @@ visits:
     when: {from: "18:00", to: "21:00"}
     durationMinutes: {min: 60, max: 150}
     destinations: [players-hall, gaming-house]
+
+  # On the sand by a bathing station, in a resort.
+  - id: bathing
+    name: At the beach
+    when: {from: "09:00", to: "17:00"}
+    durationMinutes: {min: 60, max: 240}
+    destinations: [bathing-station]
+    outside: true
 
   - id: guild-call
     name: At the adventurers' guild
@@ -193,6 +205,33 @@ kinds:
       - {visit: seeing-the-town, chance: 0.6}
       - {visit: entertainment, chance: 0.4}
       - {visit: evening-out, chance: 0.3}
+      - {visit: provisions, chance: 0.2}
+
+  # Only in a resort, which no generated world has: a town made by hand can be
+  # one. Families and parties who come to stay by the sea. The rate follows
+  # the town's size, since a resort has grown as large as its trade: at 4
+  # parties a day for every thousand residents and five or six nights each, a
+  # town of 25,000 has about one visitor for every fifteen residents.
+  - id: holidaymaker
+    name: Holidaymaker
+    when: resort
+    arrivals:
+      perThousandResidents: 4
+      perExit: {road: 1, sea-route: 1}
+    partySize: {min: 1, max: 5}
+    nights: {min: 3, max: 8}
+    arrivalHours: {from: "10:00", to: "18:00"}
+    departureHours: {from: "08:00", to: "12:00"}
+    ages: {min: 18, max: 70}
+    maleShare: 0.5
+    lodging: [guest-house, inn]
+    leaves: same
+    visits:
+      - {visit: bathing, chance: 0.8, times: {min: 1, max: 2}}
+      - {visit: seeing-the-town, chance: 0.6}
+      - {visit: sights, chance: 0.3}
+      - {visit: entertainment, chance: 0.4}
+      - {visit: evening-out, chance: 0.4}
       - {visit: provisions, chance: 0.2}
 
   # They lodge at the adventurers' guild hall or an inn, and spend their time
