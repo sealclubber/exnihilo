@@ -163,7 +163,28 @@ export function stripPhase6D(raw: any): void {
  * it, so cities, grid layouts and plans are unchanged. Safe to call twice.
  */
 export function stripPhase6E(raw: any): void {
+  stripResort(raw);
   delete raw.layout.staged;
+}
+
+/** Takes out of a raw pack what a resort has: its buildings with their posts and lots, its visitors, and what the condition changes. Safe to call twice. */
+export function stripResort(raw: any): void {
+  const own = raw.landmarks.filter((landmark: any) => landmark.when === 'resort');
+  const types = new Set(own.map((landmark: any) => landmark.id));
+  const posts = new Set(own.flatMap((landmark: any) => landmark.posts.map((post: any) => post.occupation)));
+  raw.landmarks = raw.landmarks.filter((landmark: any) => !types.has(landmark.id));
+  raw.occupations = raw.occupations.filter((occupation: any) => !posts.has(occupation.id));
+  for (const type of types) {
+    delete raw.layout.lots[type as string];
+    delete raw.layout.footprints.types[type as string];
+  }
+  for (const kind of raw.districts.kinds) if (kind.types) kind.types = kind.types.filter((type: string) => !types.has(type));
+  delete raw.modifiers.conditions.resort;
+  if (!raw.travellers) return;
+  delete raw.travellers.draw.conditions.resort;
+  for (const kind of raw.travellers.kinds.filter((entry: any) => entry.when === 'resort')) delete raw.display.travellers?.[kind.id];
+  raw.travellers.kinds = raw.travellers.kinds.filter((kind: any) => kind.when !== 'resort');
+  raw.travellers.visits = raw.travellers.visits.filter((visit: any) => !visit.destinations?.some((type: string) => types.has(type)));
 }
 
 let before6D: SettingPack | undefined;

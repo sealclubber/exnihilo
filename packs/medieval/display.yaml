@@ -34,4 +34,6 @@ travellers:
   adventurer: "#e2711d"
   mercenary: "#7a2f2f"
   passing-through: "#5b6b7a"
+  # Only in a resort.
+  holidaymaker: "#e0559a"
 vagrants: "#4a4038"

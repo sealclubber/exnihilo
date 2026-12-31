@@ -95,6 +95,9 @@ lots:
   # Lodging and the visitors' quarter
   inn: {frontage: 16, depth: 22}
   gaming-house: {frontage: 12, depth: 22}
+  # Resort
+  guest-house: {frontage: 14, depth: 22}
+  bathing-station: {frontage: 14, depth: 16}
 
 # Footprints: the outline of the building on each lot. The generator draws one
 # rectangle across the lot's street frontage; `coverage` is how far back it
@@ -116,6 +119,7 @@ footprints:
     mansion: 0.45
     noble-house: 0.45
     # Open-air places with something built on them.
+    bathing-station: 0.35
     stockyard: 0.25
     carters-yard: 0.2
     boatyard: 0.2

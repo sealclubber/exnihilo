@@ -22,16 +22,18 @@ export function renderSettlement(request: RenderRequest): { svg: string; generat
   const pack = loadPack(request.packPath);
   const store = new WorldStore(request.storePath);
   let world;
+  let placed;
   try {
     world = store.loadWorld();
+    placed = store.loadTown(request.settlementId);
   } finally {
     store.close();
   }
   const brief = world.settlements.find((entry) => entry.id === request.settlementId);
   if (!brief) throw new Error(`no settlement has the ID "${request.settlementId}"; IDs look like settlement-641`);
   // The seed, where one is given, is for the layout alone: the city is the one the settlement has.
-  const city = generateCity(brief, pack);
-  const layout = generateLayout(city, brief, pack, { ...(request.generator && { generator: request.generator, check: false }), ...(request.seed !== undefined && { seed: request.seed }) });
+  const city = placed?.city ?? generateCity(brief, pack);
+  const layout = placed && !request.generator && request.seed === undefined ? placed.layout : generateLayout(city, brief, pack, { ...(request.generator && { generator: request.generator, check: false }), ...(request.seed !== undefined && { seed: request.seed }) });
   const svg = renderLayoutSvg(layout, { brief, districtNames: Object.fromEntries(city.districts.map((district) => [district.id, district.name])) });
   if (request.outPath !== undefined) {
     mkdirSync(dirname(request.outPath), { recursive: true });

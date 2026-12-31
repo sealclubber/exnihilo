@@ -2,7 +2,7 @@
  * Which world the server has open, for everyone, and the changes to it that viewers are told of. One world is open
  * at a time, or none. A server serving one file (`WORLDSIM_DB`) has no library: its one world is always open.
  */
-import { type SessionEvent, type SettingPack, type WorldEditLog, type WorldNames, EditError, applyEdits } from '@worldsim/core';
+import { type SessionEvent, type SettingPack, type WorldEditLog, type WorldNames, EditError, applyEdits, placedTownProblems } from '@worldsim/core';
 import { LibraryError, type WorldLibrary } from './library.ts';
 import { WorldSession } from './session.ts';
 import { WorldStore } from './storage.ts';
@@ -111,7 +111,13 @@ export class WorldHost {
       if (avatar && !applyEdits(before, edits).settlements.some((brief) => brief.id === avatar.settlementId)) {
         throw new EditError(`the avatar is in ${avatar.settlementId}, which the edit would take away; move the avatar first`);
       }
-      const after = store.edit(edits, at, before);
+      if (avatar && edits.some((edit) => (edit as { kind?: unknown; settlementId?: unknown } | null)?.kind === 'place-town' && (edit as { settlementId?: unknown }).settlementId === avatar.settlementId)) {
+        throw new EditError(`the avatar is in ${avatar.settlementId}, whose streets the edit would replace; move the avatar first`);
+      }
+      const after = store.edit(edits, at, before, (town, brief) => {
+        const problems = placedTownProblems(town, brief, this.pack);
+        if (problems.length > 0) throw new EditError(`place-town edit: ${brief.name} breaks the rules of a town: ${problems.slice(0, 3).join('; ')}${problems.length > 3 ? `; and ${problems.length - 3} more` : ''}`);
+      });
       if (open) {
         const next = new WorldSession({ worldId: id, world: after, report: open.report, pack: this.pack, clock: open.clock, avatar: open.avatar, store });
         open.close({ keepStore: true });

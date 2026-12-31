@@ -140,12 +140,14 @@ export const WallSchema = z.strictObject({
 export type Wall = z.infer<typeof WallSchema>;
 
 /**
- * An open place people can stand in: a plaza, which is the lot of the building it belongs to, or a green, open
- * ground inside the town that belongs to no building.
+ * An open place people can stand in: a plaza, which is the lot of the building it belongs to; a green, open ground
+ * inside the town that belongs to no building; or a beach. A beach with a `buildingId` is the stretch that building
+ * keeps: whoever is outside at the building is on the sand. No generator lays a beach; a town made by hand has them.
  */
 export const PlaceSchema = z.discriminatedUnion('kind', [
   z.strictObject({ id: PlaceIdSchema, kind: z.literal('plaza'), polygon, buildingId: BuildingIdSchema }),
   z.strictObject({ id: PlaceIdSchema, kind: z.literal('green'), polygon }),
+  z.strictObject({ id: PlaceIdSchema, kind: z.literal('beach'), polygon, buildingId: BuildingIdSchema.optional() }),
 ]);
 export type Place = z.infer<typeof PlaceSchema>;
 

@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type ImportResult, type SessionEvent, type SettlementBrief, type WorldEditLog, type WorldListItem, type WorldNames, type WorldSummary, importAfmg } from '@worldsim/core';
+import { type BuildingDetail, type ImportResult, type Layout, type SessionEvent, type SettlementBrief, type WorldEditLog, type WorldListItem, type WorldNames, type WorldSummary, importAfmg } from '@worldsim/core';
 import { loadLomia } from '../../core/test/fixture.ts';
+import { handMade } from '../../core/test/hand-made.ts';
 import { medievalPack } from '../../core/test/pack.ts';
 import { buildServer } from '../src/app.ts';
 import { WorldHost } from '../src/host.ts';
@@ -120,6 +121,33 @@ describe('edits through the API', () => {
     expect((await call<{ gameTime: number }>('GET', '/api/clock')).body.gameTime).toBe(4_242);
     expect((await call<{ avatar: unknown }>('GET', '/api/avatar')).body).toEqual(avatarBefore);
     stream.terminate();
+  });
+
+  it('put a town made by hand in the open world, serve it as it is, and keep it in the file but not in the log', async () => {
+    const town = handMade(lomia.world.settlements.find((brief) => brief.id === 'settlement-641')!, pack);
+    const at = (settlementId: string, given: unknown = town) => call<WorldListItem & { error: string }>('POST', `/api/worlds/${openId}/edits`, { kind: 'place-town', settlementId, town: given });
+    // Not under the avatar's feet, and not a town that breaks the rules.
+    expect((await at('settlement-455')).body.error).toMatch(/the avatar is in settlement-455|cannot stand/);
+    const broken = structuredClone(town);
+    broken.city.people.pop();
+    const refused = await at('settlement-641', broken);
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toMatch(/Sandhaven breaks the rules of a town: there are \d+ people/);
+
+    expect((await at('settlement-641')).status).toBe(200);
+    expect((await call<SettlementBrief>('GET', '/api/settlements/settlement-641')).body.name).toBe('Sandhaven');
+    const layout = (await call<Layout>('GET', '/api/settlements/settlement-641/layout')).body;
+    expect(layout.lots.map((lot) => lot.polygon)).toEqual(town.layout.lots.map((lot) => lot.polygon));
+    const named = town.places[0]!.buildingId!.replace('building-1-', 'building-641-');
+    expect((await call<BuildingDetail>('GET', `/api/settlements/settlement-641/city/buildings/${named}`)).body).toMatchObject({ name: 'The Drowned Bell', building: { type: 'tavern' } });
+    const { items } = (await call<WorldEditLog>('GET', `/api/worlds/${openId}/edits`)).body;
+    expect(items[0]!.edit).toEqual({ kind: 'place-town', settlementId: 'settlement-641', name: 'Sandhaven', population: town.brief.population, notes: [] });
+    // A copy of the world has the town too.
+    const copy = (await call<WorldListItem>('POST', `/api/worlds/${openId}/copy`)).body.id;
+    const store = new WorldStore(library.pathOf(copy));
+    expect(store.loadTown('settlement-641')!.places[0]!.name).toBe('The Drowned Bell');
+    expect(store.loadTown('settlement-455')).toBeUndefined();
+    store.close();
   });
 
   it('list a world\'s details and what can be renamed in it', async () => {

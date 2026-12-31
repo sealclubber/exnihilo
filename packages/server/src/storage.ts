@@ -10,15 +10,20 @@ import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import {
   type EntityKind,
+  type SettlementBrief,
   type ImportReport,
   type LoggedEdit,
+  type PlacedTown,
+  type PlacedTownNote,
   type World,
   type WorldEdit,
   ImportReportSchema,
+  PlacedTownSchema,
   WorldSchema,
   applyEdits,
   changedEntities,
   parseEdit,
+  placedTowns,
   idNumber,
 } from '@worldsim/core';
 
@@ -49,6 +54,13 @@ const LISTS = {
 
 const KINDS = Object.keys(LISTS) as EntityKind[];
 
+/** An edit as the log keeps it: a placed town by its name alone. */
+function logged(edit: WorldEdit, placed: ReadonlyMap<string, { notes: string[] }>): LoggedEdit['edit'] {
+  if (edit.kind !== 'place-town') return edit;
+  const { settlementId, town } = edit;
+  return { kind: 'place-town', settlementId, name: town.brief.name, population: town.brief.population, notes: placed.get(settlementId)?.notes ?? [] } satisfies PlacedTownNote;
+}
+
 export class WorldStore {
   private readonly db: Database.Database;
 
@@ -73,6 +85,10 @@ export class WorldStore {
         at     TEXT    NOT NULL,
         data   TEXT    NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS town (
+        settlement TEXT PRIMARY KEY,
+        data       TEXT NOT NULL
+      ) WITHOUT ROWID;
     `);
   }
 
@@ -81,7 +97,7 @@ export class WorldStore {
     const setMeta = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
     const addEntity = this.db.prepare('INSERT INTO entity (kind, number, id, data) VALUES (?, ?, ?, ?)');
     this.db.transaction(() => {
-      this.db.exec('DELETE FROM entity; DELETE FROM meta; DELETE FROM edit;');
+      this.db.exec('DELETE FROM entity; DELETE FROM meta; DELETE FROM edit; DELETE FROM town;');
       setMeta.run('storage_version', STORAGE_VERSION);
       setMeta.run('info', JSON.stringify(world.info));
       setMeta.run('report', JSON.stringify(report));
@@ -153,27 +169,42 @@ export class WorldStore {
    * Stores an edited world: its description, and the entities the edits changed, with the edits added to the log,
    * all in one transaction. `changed` is what `changedEntities` found.
    */
-  saveEdits(world: World, changed: ReadonlyArray<{ kind: EntityKind; entity: { id: string } }>, edits: readonly WorldEdit[], at: string): void {
+  saveEdits(world: World, changed: ReadonlyArray<{ kind: EntityKind; entity: { id: string } }>, edits: readonly LoggedEdit['edit'][], at: string, towns: ReadonlyMap<string, PlacedTown> = new Map()): void {
     this.requireWorld();
     const update = this.db.prepare('UPDATE entity SET data = ? WHERE kind = ? AND number = ?');
+    const setTown = this.db.prepare('INSERT INTO town (settlement, data) VALUES (?, ?) ON CONFLICT (settlement) DO UPDATE SET data = excluded.data');
     const log = this.db.prepare('INSERT INTO edit (at, data) VALUES (?, ?)');
     this.db.transaction(() => {
       this.db.prepare("UPDATE meta SET value = ? WHERE key = 'info'").run(JSON.stringify(world.info));
       for (const { kind, entity } of changed) {
         if (update.run(JSON.stringify(entity), kind, idNumber(entity.id)).changes !== 1) throw new WorldStoreError(`${entity.id} is not stored, so an edit cannot change it`);
       }
+      for (const [id, town] of towns) setTown.run(id, JSON.stringify(town));
       for (const edit of edits) log.run(at, JSON.stringify(edit));
     })();
   }
 
   /**
    * Applies edits to the stored world, all or nothing, and stores them with the log. `before` is the world as stored,
-   * if already loaded. Answers the edited world.
+   * if already loaded. `check` may refuse a town being placed, by throwing. Answers the edited world.
    */
-  edit(given: readonly unknown[], at: string, before: World = this.loadWorld()): World {
+  edit(given: readonly unknown[], at: string, before: World = this.loadWorld(), check?: (town: PlacedTown, brief: SettlementBrief) => void): World {
     const after = applyEdits(before, given);
-    this.saveEdits(after, changedEntities(before, after), given.map(parseEdit), at);
+    const placed = placedTowns(before, given);
+    const briefs = new Map(after.settlements.map((brief) => [brief.id, brief]));
+    if (check) for (const [id, { town }] of placed) check(town, briefs.get(id) as SettlementBrief);
+    const towns = new Map([...placed].map(([id, { town }]) => [id, town]));
+    this.saveEdits(after, changedEntities(before, after), given.map((edit) => logged(parseEdit(edit), placed)), at, towns);
     return after;
+  }
+
+  /** The town made by hand that stands at a settlement, if one was placed there. */
+  loadTown(settlementId: string): PlacedTown | undefined {
+    const row = this.db.prepare<[string], { data: string }>('SELECT data FROM town WHERE settlement = ?').get(settlementId);
+    if (!row) return undefined;
+    const town = PlacedTownSchema.safeParse(JSON.parse(row.data));
+    if (!town.success) throw new WorldStoreError(`the town placed at ${settlementId} does not fit the city or layout format; place it again (${town.error.issues[0]?.message})`);
+    return town.data;
   }
 
   /** The edit log, newest first. */
@@ -182,7 +213,7 @@ export class WorldStore {
     const items = this.db
       .prepare<[number, number], { number: number; at: string; data: string }>('SELECT number, at, data FROM edit ORDER BY number DESC LIMIT ? OFFSET ?')
       .all(limit, offset)
-      .map((row) => ({ number: row.number, at: row.at, edit: JSON.parse(row.data) as WorldEdit }));
+      .map((row) => ({ number: row.number, at: row.at, edit: JSON.parse(row.data) as LoggedEdit['edit'] }));
     return { items, total };
   }
 
@@ -224,7 +255,8 @@ export class WorldStore {
     const meta = this.db.prepare('SELECT key, value FROM meta ORDER BY key').all();
     const entities = this.db.prepare('SELECT kind, number, id, data FROM entity ORDER BY kind, number').all();
     const edits = this.db.prepare('SELECT number, at, data FROM edit ORDER BY number').all();
-    return JSON.stringify({ meta, entities, edits });
+    const towns = this.db.prepare('SELECT settlement, data FROM town ORDER BY settlement').all();
+    return JSON.stringify({ meta, entities, edits, towns });
   }
 
   close(): void {

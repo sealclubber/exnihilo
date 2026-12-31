@@ -110,8 +110,9 @@ leaving the screen loses nothing.
 
 **Editing a world.** Every change to a kept world is an edit, applied by one
 pure function in core, stored in the world's file with the rest of the world,
-and kept in its edit log. Today there are two kinds: the world's name, year
-and era, and renaming a settlement, state, province, religion or river.
+and kept in its edit log. Today there are three kinds: the world's name, year
+and era; renaming a settlement, state, province, religion or river; and
+putting a town made by hand where a settlement is.
 Renaming changes every copy of the name, such as the state named in each of
 its towns' briefs and the town named where routes say they lead. A renamed
 settlement keeps its people. Cultures are not renamed: a culture's name is
@@ -119,6 +120,25 @@ how the setting pack finds its species (`cultures.yaml`), so renaming one
 would change who lives in its towns. Editing the open world shows the change
 at once to everyone viewing it. Terrain edits will be further kinds of edit on
 the same path.
+
+**Placing a town made by hand.** The city editor (`exnihilo-ce`) exports a
+town for this project: a brief, a city, a layout and its named places. **Edit**,
+under **Place a town**, takes that file and the settlement it should replace.
+The settlement keeps what is the world's: its ID, position, state, province,
+culture, religion, routes, and whether it is the capital. The town brings its
+name, size, flags, specialties, people and streets, and the bearings its roads
+and water have in the drawing. Each route of the world is given the drawn way
+out of its kind that lies closest; the history says which had none, on either
+side. A town with a sea coast or a river needs a settlement with one. The town
+must pass every rule a generated one does under the pack in use. It is stored
+once, whole, since no generator could make it again, and is served as it is.
+Placing one cannot be undone: copy the world first to keep it as it was.
+
+**Resorts.** A brief may carry the flag `resort`, which no importer or
+generator sets: only a town made by hand has it. A resort draws more people,
+has holidaymakers who stay for days, and has guest houses and bathing stations
+(`when: resort` in the pack). A layout may give a bathing station a stretch of
+beach, and whoever is outside there is on the sand.
 
 For working on the client, `npm run server` and `npm run client` (below) run
 the two apart, with the client reloading on every edit.
@@ -217,7 +237,7 @@ and the library, drafts and edits answer 409.
 | `GET /api/trash` | The worlds in the trash, with when each was deleted |
 | `POST /api/trash/world-3/restore` | Brings it back, under a new ID if its own was taken meanwhile |
 | `DELETE /api/trash/world-3`, `DELETE /api/trash` | Deletes one, or every one, for good |
-| `POST /api/worlds/world-3/edits` with one edit or a list | Applies them all or none, stores them and logs them. `{"kind": "world-info", "name": "…", "currentYear": 900, "eraName": "…"}` or `{"kind": "rename", "entityId": "settlement-641", "name": "…"}` (a state or province may also take `fullName`) |
+| `POST /api/worlds/world-3/edits` with one edit or a list | Applies them all or none, stores them and logs them. `{"kind": "world-info", "name": "…", "currentYear": 900, "eraName": "…"}` or `{"kind": "rename", "entityId": "settlement-641", "name": "…"}` (a state or province may also take `fullName`), or `{"kind": "place-town", "settlementId": "settlement-641", "town": {…}}` with the city editor's export |
 | `GET /api/worlds/world-3/edits` | The edit log, newest first, in pages |
 | `GET /api/worlds/world-3/names` | The world's details, and its settlements, states, provinces, religions and rivers with their names |
 | `GET /api/worldgen/options` | What the new-world form offers: templates, ranges, the usual size, sizes with their cost; and, when the pack has a history file, its peoples and the run-to presets |
@@ -298,7 +318,7 @@ A city is generated the first time it is asked for and the last few are kept
 in memory, each with its layout and its daily life once those have been asked
 for. Nothing generated is written to the world store: the clock and the
 avatar are the only state kept there besides the world itself, as imported or
-made and then edited, and its edit log.
+made and then edited, its edit log, and any towns made by hand placed in it.
 
 ## Open the viewer
 
@@ -411,7 +431,7 @@ numbers.
 | `time.yaml` | The clock's rate presets and the default rate |
 | `avatar.yaml` | The avatar's walking speed and how far it perceives |
 | `display.yaml` | The colour each role is drawn in: one per workforce category, one each for keeping house and not working, and optionally single occupations; and one for each kind of traveller and one for vagrants |
-| `travellers.yaml` | Optional. A settlement's draw (a weight per flag and status, a term for population, a term for specialties, a floor); what outsiders do in town (`visits`); the kinds of traveller (how many arrive and what that depends on, party size, nights, hours, lodging, how they leave, their visits); and vagrants (their share, where they sleep, what they do). Without the file a pack has no outsiders |
+| `travellers.yaml` | Optional. A settlement's draw (a weight per flag and status, a term for population, a term for specialties, a floor); what outsiders do in town (`visits`); the kinds of traveller (how many arrive and what that depends on, party size, nights, hours, lodging, how they leave, their visits, and optionally a condition they wait on, `when`); and vagrants (their share, where they sleep, what they do). Without the file a pack has no outsiders |
 | `history.yaml` | Optional (phase H1). The peoples a world's cultures belong to (species, name bases, growth, strife, settling block), how each settling block scores and crosses land by biome, height, river and coast, and the numbers of the yearly loop: capitals, claim, founding, sea relief, strife, snapshots. Without the file a pack has no history, and worlds are made by AFMG alone |
 | `rounds.yaml` | Rounds, for work done on foot: the share of a shift spent on them, how many stops and how long, how far they range, and whether a stop is a point on a street or a building of given types |
 | `shifts.yaml` | Named shifts: start, end, whether worked on rest days and, if so, the share on duty. One is the default. Shifts also decide when each building is open |

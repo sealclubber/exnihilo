@@ -27,7 +27,8 @@ export interface Draw {
   terms: DrawTerm[];
 }
 
-const conditionsOf = (brief: SettlementBrief): Record<Condition, boolean> => ({ ...brief.flags, provinceSeat: brief.isProvinceSeat });
+/** The brief's flags and statuses, as the pack's conditions. */
+export const conditionsOf = (brief: SettlementBrief): Record<Condition, boolean> => ({ ...brief.flags, resort: brief.flags.resort === true, provinceSeat: brief.isProvinceSeat });
 
 /** How much a settlement attracts visitors who have no business there, by the pack's rules. Nothing for a pack with no travellers file. */
 export function drawOf(brief: SettlementBrief, pack: SettingPack): Draw {
@@ -57,6 +58,7 @@ function exitsByKind(brief: SettlementBrief): Record<RouteKind, number> {
 
 /** The average number of parties of a kind that arrive on a day of the week, counting from 0. */
 export function arrivalRate(kind: TravellerKind, brief: SettlementBrief, pack: SettingPack, weekday: number): number {
+  if (kind.when !== undefined && !conditionsOf(brief)[kind.when]) return 0;
   const { base = 0, perThousandResidents = 0, perExit = {}, perDraw = 0, weekdays = {} } = kind.arrivals;
   const exits = exitsByKind(brief);
   const draw = perDraw > 0 ? drawOf(brief, pack) : undefined;

@@ -17,14 +17,16 @@ export function describeSettlementDay(request: DayRequest): string {
   const pack = loadPack(request.packPath);
   const store = new WorldStore(request.storePath);
   let world;
+  let placed;
   try {
     world = store.loadWorld();
+    placed = store.loadTown(request.settlementId);
   } finally {
     store.close();
   }
   const brief = world.settlements.find((entry) => entry.id === request.settlementId);
   if (!brief) throw new Error(`no settlement has the ID "${request.settlementId}"; IDs look like settlement-641`);
-  const city = generateCity(brief, pack);
-  const layout = generateLayout(city, brief, pack);
+  const city = placed?.city ?? generateCity(brief, pack);
+  const layout = placed?.layout ?? generateLayout(city, brief, pack);
   return describeDay(createLife({ city, layout, pack, brief }), request.day, { layout, pack, settlementName: brief.name });
 }

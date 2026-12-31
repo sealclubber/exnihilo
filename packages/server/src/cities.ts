@@ -17,6 +17,7 @@ import {
   type LayoutPath,
   type Page,
   type PathFinder,
+  type PlacedTown,
   type AvatarTown,
   type BuildingTypes,
   type Anyone,
@@ -86,8 +87,13 @@ export class CityView {
   private readonly seenAs = new Map<string, Seen>();
   private readonly occupations: Map<string, Occupation>;
 
-  constructor(city: City, pack: SettingPack, brief: SettlementBrief) {
+  /** What a town made by hand calls its buildings, by building ID. */
+  private readonly nameOf: Map<string, string>;
+
+  constructor(city: City, pack: SettingPack, brief: SettlementBrief, placed?: PlacedTown) {
     this.city = city;
+    this.madeLayout = placed?.layout;
+    this.nameOf = new Map((placed?.places ?? []).flatMap((place) => (place.buildingId === undefined ? [] : [[place.buildingId, place.name] as const])));
     this.brief = brief;
     this.pack = pack;
     this.people = new Map(city.people.map((person) => [person.id, person]));
@@ -113,7 +119,7 @@ export class CityView {
     return this.standing.get(building.id) ?? building.districtId;
   }
 
-  /** The town's layout, made the first time it is asked for and kept with the city. */
+  /** The town's layout: a placed town's own, or else made the first time it is asked for and kept with the city. */
   get layout(): Layout {
     return (this.madeLayout ??= generateLayout(this.city, this.brief, this.pack));
   }
@@ -354,8 +360,10 @@ export class CityView {
   building(id: string): BuildingDetail | undefined {
     const building = this.buildings.get(id);
     if (!building) return undefined;
+    const name = this.nameOf.get(id);
     return {
       building,
+      ...(name !== undefined && { name }),
       district: this.districtRef(this.districtOfBuilding(building)),
       workers: building.workerIds.map((worker) => this.people.get(worker) as Person),
       households: building.householdIds.map((household) => this.listItem(this.households.get(household) as Household)),
@@ -375,10 +383,13 @@ function paged<T>(matches: T[], page: PageRequest): Page<T> {
 /** Generates cities on request and keeps the most recently used few. */
 export class CityCache {
   private readonly pack: SettingPack;
+  private readonly placed: (settlementId: string) => PlacedTown | undefined;
   private readonly kept = new Map<string, CityView>();
 
-  constructor(pack: SettingPack) {
+  /** `placed` answers the town made by hand that stands at a settlement, which is served as it is. */
+  constructor(pack: SettingPack, placed: (settlementId: string) => PlacedTown | undefined = () => undefined) {
     this.pack = pack;
+    this.placed = placed;
   }
 
   get(brief: SettlementBrief): CityView {
@@ -386,7 +397,8 @@ export class CityCache {
     if (view) {
       this.kept.delete(brief.id);
     } else {
-      view = new CityView(generateCity(brief, this.pack), this.pack, brief);
+      const placed = this.placed(brief.id);
+      view = new CityView(placed?.city ?? generateCity(brief, this.pack), this.pack, brief, placed);
       if (this.kept.size >= CITIES_KEPT) this.kept.delete(this.kept.keys().next().value as string);
     }
     // Re-inserting moves the city to the back of the queue for removal.

@@ -18,6 +18,7 @@ import { type ViteDevServer, createServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { World } from '@worldsim/core';
 import { makeWorld } from '@worldsim/worldgen';
+import { handMade } from '../../core/test/hand-made.ts';
 import { medievalPack } from '../../core/test/pack.ts';
 import { buildServer } from '../../server/src/app.ts';
 import { WorldHost } from '../../server/src/host.ts';
@@ -259,6 +260,22 @@ describe('editing a world', () => {
     expect(await page.locator('#world-name').textContent()).toBe('Lomia Prime');
     await page.evaluate(() => (location.hash = '#/world/settlement-641'));
     await page.waitForFunction(() => document.querySelector('#panel h2')?.textContent === 'Badanos Nova', null, { timeout: 30_000 });
+  });
+
+  it('puts a town made by hand in place of a settlement, from its file', async () => {
+    const source = library.openStore('world-2');
+    const town = handMade(source.loadWorld().settlements.find((brief) => brief.id === 'settlement-455')!, medievalPack());
+    source.close();
+    await page.goto(at('#/worlds/world-2/edit'));
+    const form = page.getByRole('region', { name: 'Place a town' });
+    await form.getByLabel('Town file').setInputFiles({ name: 'sandhaven.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+    await form.getByText('sandhaven.json is not a city exported for exnihilo').waitFor();
+    await form.getByLabel('Town file').setInputFiles({ name: 'sandhaven.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(town)) });
+    await form.getByLabel('Settlement to replace').fill('settlement-455');
+    await form.getByRole('button', { name: /^Put Sandhaven in place of/ }).click();
+    await page.locator('ol.history li', { hasText: /Put Sandhaven \(\d+ people\) at settlement-455/ }).waitFor();
+    await page.evaluate(() => (location.hash = '#/world/settlement-455'));
+    await page.waitForFunction(() => document.querySelector('#panel h2')?.textContent === 'Sandhaven', null, { timeout: 30_000 });
   });
 
   it('sends an edit of the open world to the world screen at once', async () => {

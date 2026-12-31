@@ -25,7 +25,7 @@ export { createRng, stepRng, apportion, shuffle, weightedPicker, type Rng } from
 export { describeCity, packLabels } from './city/report.ts';
 export * from './layout/records.ts';
 export * as geometry from './layout/geometry.ts';
-export { checkLayout, distanceToWater, gapToRiver, BEARING_TOLERANCE } from './layout/invariants.ts';
+export { checkLayout, distanceToWater, gapToRiver, BEACH_REACH, BEARING_TOLERANCE } from './layout/invariants.ts';
 export { measureDistrictGround, ringShare, riverOutline, riverWidthAt, type DistrictGroundMeasure } from './layout/measure.ts';
 export { generateGridLayout, LayoutGenerationError, GRID_GENERATOR, type LayoutOptions } from './layout/grid.ts';
 export { generateStagedLayout, STAGED_GENERATOR, type Pin, type StagedOptions } from './layout/staged/layout.ts';
@@ -61,7 +61,8 @@ export {
   type Perception,
 } from './avatar/avatar.ts';
 export * from './edit/records.ts';
-export { applyEdit, applyEdits, changedEntities, parseEdit, EditError } from './edit/apply.ts';
+export { applyEdit, applyEdits, changedEntities, parseEdit, placedTowns, EditError } from './edit/apply.ts';
+export { placeTown, placedTownProblems } from './edit/place.ts';
 export * from './history/records.ts';
 export { FoundedSchema, type Founded } from './history/founding.ts';
 export { StrifeSchema, type Strife } from './history/strife.ts';

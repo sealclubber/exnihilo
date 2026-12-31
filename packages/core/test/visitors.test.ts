@@ -132,7 +132,7 @@ describe('inns and the gaming house in Badanos', () => {
     expect(inn.posts.map((post) => post.occupation)).toEqual(['innkeeper', 'inn-servant', 'chambermaid']);
     // A guest comes and goes at any hour.
     expect(placeFlagsOf('inn', pack)).toEqual({ openAir: false, alwaysOpen: true });
-    expect(quarter).toMatchObject({ id: 'visitors', types: ['inn', 'players-hall', 'gaming-house'] });
+    expect(quarter).toMatchObject({ id: 'visitors', types: ['inn', 'players-hall', 'gaming-house', 'guest-house', 'bathing-station'] });
     expect(GENERATOR_VERSION).toBe(6);
   });
 

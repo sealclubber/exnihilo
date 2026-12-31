@@ -15,8 +15,8 @@ export const CATEGORY_IDS = ['food', 'utilities', 'services', 'construction', 'm
 export const CategoryIdSchema = z.enum(CATEGORY_IDS);
 export type CategoryId = z.infer<typeof CategoryIdSchema>;
 
-/** Facts about a settlement that a pack can react to: the brief's seven flags, and being a province seat. */
-export const CONDITIONS = ['capital', 'port', 'citadel', 'walls', 'plaza', 'temple', 'shantyTown', 'provinceSeat'] as const;
+/** Facts about a settlement that a pack can react to: the brief's flags, and being a province seat. */
+export const CONDITIONS = ['capital', 'port', 'citadel', 'walls', 'plaza', 'temple', 'shantyTown', 'provinceSeat', 'resort'] as const;
 export const ConditionSchema = z.enum(CONDITIONS);
 export type Condition = z.infer<typeof ConditionSchema>;
 
@@ -1121,6 +1121,8 @@ const OutsiderVisitsSchema = z.array(z.strictObject({ visit: id, chance: probabi
 const TravellerKindSchema = z.strictObject({
   id,
   name: text,
+  /** The kind comes only to settlements that meet this condition. Left out, to any. */
+  when: z.enum(CONDITIONS).optional(),
   /**
    * How many parties arrive in a day, on average: the sum of these terms, times the multiplier of the day of
    * the week. The number on a given day is drawn around that average.

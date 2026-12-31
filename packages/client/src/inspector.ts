@@ -438,7 +438,7 @@ export function createInspector(root: HTMLElement, onClose: () => void): Inspect
 
   function renderBuilding(detail: BuildingDetail, now?: OccupantsNow): void {
     const { building, district, workers, households } = detail;
-    detailShows('Building', buildingName(building, labels));
+    detailShows('Building', detail.name !== undefined ? `${detail.name} (${buildingName(building, labels)})` : buildingName(building, labels));
     const inside = now
       ? [
           // Hours are worth showing for a place someone works at or that never closes, not for a plain dwelling.

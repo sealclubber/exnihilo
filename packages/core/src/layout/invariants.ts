@@ -36,6 +36,8 @@ import { type Layout, type Lot, type Segment, type Water, LAYOUT_VERSION } from 
 
 /** An exit, or a river's end, must lie within this many degrees of the brief's bearing, seen from the centre. */
 export const BEARING_TOLERANCE = 20;
+/** How far from its stretch of beach a building that keeps one may stand, in metres. */
+export const BEACH_REACH = 60;
 
 const MOST_PROBLEMS_LISTED = 20;
 /** The clear ground a layout may leave between a roadway and the lots along it, in metres. */
@@ -330,6 +332,11 @@ export function checkLayout(layout: Layout, city: City, brief: SettlementBrief, 
     if (junction.kind === 'gate' && !gateJunctions.has(junction.id)) problem(`${junction.id} is marked as a gate but no wall has it`);
   }
   for (const place of places) {
+    if (place.kind === 'beach' && place.buildingId !== undefined) {
+      const keeper = lotOfBuilding.get(place.buildingId);
+      if (!keeper) problem(`${place.id} is kept by ${place.buildingId}, which has no lot`);
+      else if (distanceBetweenPolygons(keeper.polygon, place.polygon) > BEACH_REACH) problem(`${place.id} is kept by ${place.buildingId}, which stands more than ${BEACH_REACH} m from it`);
+    }
     const owner = place.kind === 'plaza' ? place.buildingId : undefined;
     if (owner !== undefined && !buildingById.has(owner)) problem(`${place.id} belongs to ${owner}, which does not exist`);
     for (const lot of lots) {

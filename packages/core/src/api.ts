@@ -217,6 +217,8 @@ export type BuildingTypes = Record<string, Pick<Building, 'type' | 'kind'>>;
 
 export interface BuildingDetail {
   building: Building;
+  /** What the building is called, where a town made by hand names it. */
+  name?: string;
   district: DistrictRef;
   workers: Person[];
   households: HouseholdListItem[];

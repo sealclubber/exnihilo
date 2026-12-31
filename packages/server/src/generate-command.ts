@@ -42,8 +42,10 @@ export function generateToDisk(request: GenerateRequest): GenerateResult {
   const pack = loadPack(request.packPath);
   const store = new WorldStore(request.storePath);
   let world;
+  let placed;
   try {
     world = store.loadWorld();
+    placed = store.loadTown(request.settlementId);
   } finally {
     store.close();
   }
@@ -52,7 +54,8 @@ export function generateToDisk(request: GenerateRequest): GenerateResult {
     throw new Error(`no settlement has the ID "${request.settlementId}"; IDs look like settlement-641`);
   }
 
-  const city = generateCity(brief, pack, request.seed === undefined ? {} : { seed: request.seed });
+  // A town made by hand is what stands there; a seed asks for what the generator would make.
+  const city = request.seed === undefined ? (placed?.city ?? generateCity(brief, pack)) : generateCity(brief, pack, { seed: request.seed });
   const summaryText = describeCity(city, pack);
   const folder = join(request.outFolder, brief.id);
   mkdirSync(folder, { recursive: true });

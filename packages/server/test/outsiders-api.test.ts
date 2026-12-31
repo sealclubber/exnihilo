@@ -86,7 +86,7 @@ describe('the settlement', () => {
 
   it('names the kinds of traveller and their visits in the pack\'s labels', async () => {
     const { body } = await get<PackLabels>('/api/pack');
-    expect(body.travellerKinds).toEqual({ merchant: 'Merchant', tourist: 'Tourist', adventurer: 'Adventurer', mercenary: 'Mercenary', 'passing-through': 'Passing through' });
+    expect(body.travellerKinds).toEqual({ merchant: 'Merchant', tourist: 'Tourist', holidaymaker: 'Holidaymaker', adventurer: 'Adventurer', mercenary: 'Mercenary', 'passing-through': 'Passing through' });
     expect(body.vagrantName).toBe('Vagrant');
     expect(body.visits).toMatchObject({ trading: 'Doing business', wandering: 'Wandering the streets', tavern: 'A drink after work' });
     expect(body.roleColours['traveller:merchant']).toBe(pack.display.travellers!.merchant);

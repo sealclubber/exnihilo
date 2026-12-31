@@ -68,13 +68,14 @@ kinds:
   # centre. Nobody is housed here but the households that live in its inns.
   # PLACEHOLDERS, for review: the threshold, the names, and the types, which
   # are a small neutral set (inns, the players' hall as a playhouse, a gaming
-  # house). To add a type of your own, list it here.
+  # house; in a resort, guest houses and bathing stations). To add a type of
+  # your own, list it here.
   - id: visitors
     placement: middle
     name: Visitors' quarter
     whenDraw: 22
     statuses: []
-    types: [inn, players-hall, gaming-house]
+    types: [inn, players-hall, gaming-house, guest-house, bathing-station]
     names: ["Visitors' Quarter", "Travellers' Rest", "{settlement} Inns"]
 
   - id: craft

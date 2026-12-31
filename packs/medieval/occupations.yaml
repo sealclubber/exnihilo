@@ -108,6 +108,9 @@
 # Posts of the civic buildings a settlement has by its size (landmarks.yaml).
 - {id: inn-servant, name: Inn servant, category: services, workplace: inn, weight: 0, status: poor, minAge: 14, apprenticeUntil: 0}
 - {id: chambermaid, name: Chambermaid, category: services, workplace: inn, weight: 0, status: poor, minAge: 14, apprenticeUntil: 0}
+- {id: guest-house-keeper, name: Guest-house keeper, category: services, workplace: guest-house, weight: 0, status: comfortable, minAge: 25}
+- {id: housemaid, name: Housemaid, category: services, workplace: guest-house, weight: 0, status: poor, minAge: 14, apprenticeUntil: 0}
+- {id: bathing-attendant, name: Bathing attendant, category: services, workplace: bathing-station, weight: 0, status: poor, minAge: 16, apprenticeUntil: 0}
 - {id: bath-keeper, name: Bath keeper, category: services, workplace: bathhouse, weight: 0, status: modest, minAge: 25}
 - {id: bath-attendant, name: Bath attendant, category: services, workplace: bathhouse, weight: 0, status: poor, apprenticeUntil: 0}
 - {id: infirmarer, name: Infirmarer, category: services, workplace: infirmary, weight: 0, status: comfortable, minAge: 30}
